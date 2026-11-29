@@ -63,6 +63,9 @@ export function createApp() {
   app.use('/privacy', express.static(path.join(__dirname, '..', 'public', 'privacy')));
   app.get('/privacy-policy', (_req, res) => res.redirect(301, '/privacy/'));
 
+  // Public account deletion guide (used for the Google Play listing).
+  app.use('/delete-account', express.static(path.join(__dirname, '..', 'public', 'delete-account')));
+
   // Increase JSON limit for bulk operations
   app.use(express.json({ limit: '100kb' }));
 
