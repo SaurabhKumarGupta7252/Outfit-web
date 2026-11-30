@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { query } from '../../db/index.js';
+import { query, withTransaction } from '../../db/index.js';
 import { requireAdmin } from '../../middleware/require-auth.js';
 import { validate } from '../../middleware/validate.js';
 import { badRequest, conflict, notFound } from '../../utils/errors.js';
@@ -9,10 +9,12 @@ import { ok } from '../../utils/respond.js';
 import { presentCategory } from '../categories/categories.routes.js';
 import { garmentTypes } from '../templates/templates.routes.js';
 import { presentTemplate } from '../templates/templates.service.js';
-import { presentWallet } from '../wallet/wallet.service.js';
+import { presentWallet, ensureUserWallet } from '../wallet/wallet.service.js';
 import { parseBulkUpload } from './admin.upload.js';
 import { bulkUploadTemplates, getCategoryTree, getTemplatesForCategory, uploadTemplatesToCategory } from './admin.service.js';
 import { storeBuffer } from '../images/images.service.js';
+import { hashPassword } from '../../security/password.js';
+import { getSetting } from '../../services/settings.js';
 
 const idParams = z.object({ id: z.string().uuid() });
 const httpsUrl = z.string().url().max(2048).startsWith('https://');
@@ -270,6 +272,240 @@ adminRouter.get('/generations', validate({ query: generationsQuery }), async (re
       completedAt: row.completed_at,
     })),
   }, { meta: pageMeta(page, count.rows[0].total) });
+});
+
+// ─── Settings ────────────────────────────────────────────────────────────────
+
+const EDITABLE_SETTINGS = {
+  free_credits: z.object({ amount: z.number().int().min(0).max(100000) }),
+  generation_cost: z.object({ credits: z.number().int().min(1).max(10000) }),
+  free_grant_limits: z.object({ maxGrantsPerIpPerDay: z.number().int().min(0).max(1000) }),
+};
+
+adminRouter.get('/settings', async (_req, res) => {
+  const { rows } = await query('SELECT setting_key, setting_value FROM app_settings');
+  const stored = Object.fromEntries(rows.map((r) => [r.setting_key, r.setting_value]));
+  const defaults = { free_credits: { amount: 25 }, generation_cost: { credits: 2 }, free_grant_limits: { maxGrantsPerIpPerDay: 3 } };
+  const merged = Object.fromEntries(
+    Object.keys(defaults).map((k) => [k, { ...defaults[k], ...stored[k] }]),
+  );
+  ok(res, { settings: merged });
+});
+
+adminRouter.patch('/settings/:key', validate({ params: z.object({ key: z.enum(Object.keys(EDITABLE_SETTINGS)) }) }), async (req, res) => {
+  const { key } = req.valid.params;
+  const schema = EDITABLE_SETTINGS[key];
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) throw badRequest(parsed.error.errors[0]?.message || 'Invalid value.');
+
+  await query(
+    `INSERT INTO app_settings (setting_key, setting_value)
+     VALUES ($1, $2)
+     ON CONFLICT (setting_key) DO UPDATE SET setting_value = $2, updated_at = now()`,
+    [key, parsed.data],
+  );
+  const { clearSettingsCache } = await import('../../services/settings.js');
+  clearSettingsCache();
+  ok(res, { key, value: parsed.data });
+});
+
+// ─── Users ───────────────────────────────────────────────────────────────────
+
+const userListQuery = z.object({
+  ...paginationQuery,
+  search: z.string().trim().max(200).optional(),
+});
+
+function presentAdminUser(row) {
+  return {
+    id: row.id,
+    email: row.email,
+    displayName: row.display_name,
+    role: row.role,
+    isActive: !row.deleted_at,
+    emailVerified: row.email_verified,
+    googleLinked: Boolean(row.google_sub),
+    hasPassword: Boolean(row.password),
+    createdAt: row.created_at,
+    freeBalance: row.free_balance ?? 0,
+    purchasedBalance: row.purchased_balance ?? 0,
+    totalCredits: (row.free_balance ?? 0) + (row.purchased_balance ?? 0),
+  };
+}
+
+adminRouter.get('/users', validate({ query: userListQuery }), async (req, res) => {
+  const { search, ...page } = req.valid.query;
+  const params = [];
+  let filter = '';
+  if (search) {
+    params.push(`%${search}%`);
+    filter = `WHERE u.email ILIKE $${params.length}`;
+  }
+  const [list, count] = await Promise.all([
+    query(
+      `SELECT u.*, w.free_balance, w.purchased_balance
+         FROM users u LEFT JOIN wallets w ON w.user_id = u.id
+        ${filter} ORDER BY u.created_at DESC
+        LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+      [...params, page.limit, offsetOf(page)],
+    ),
+    query(`SELECT count(*)::int AS total FROM users u ${filter}`, params),
+  ]);
+  ok(res, { users: list.rows.map(presentAdminUser) }, { meta: pageMeta(page, count.rows[0].total) });
+});
+
+adminRouter.get('/users/:id', validate({ params: z.object({ id: z.coerce.number().int().positive() }) }), async (req, res) => {
+  const { rows: [row] } = await query(
+    `SELECT u.*, w.free_balance, w.purchased_balance, w.id AS wallet_id
+       FROM users u LEFT JOIN wallets w ON w.user_id = u.id
+      WHERE u.id = $1`,
+    [req.valid.params.id],
+  );
+  if (!row) throw notFound('User not found.');
+  ok(res, { user: presentAdminUser(row) });
+});
+
+adminRouter.post('/users', validate({
+  body: z.object({
+    email: z.string().email().max(320).toLowerCase(),
+    password: z.string().min(8).max(128),
+    displayName: z.string().trim().max(80).optional(),
+    grantFreeCredits: z.boolean().default(true),
+  }).strict(),
+}), async (req, res) => {
+  const { email, password, displayName, grantFreeCredits } = req.valid.body;
+  const passwordHash = await hashPassword(password);
+
+  const result = await withTransaction(async (client) => {
+    let user;
+    try {
+      ({ rows: [user] } = await client.query(
+        `INSERT INTO users (email, password, display_name, email_verified)
+         VALUES ($1, $2, $3, true) RETURNING *`,
+        [email, passwordHash, displayName ?? null],
+      ));
+    } catch (err) {
+      if (err.code === '23505') throw conflict('An account with this email already exists.', 'EMAIL_IN_USE');
+      throw err;
+    }
+
+    const wallet = await ensureUserWallet(client, user.id);
+
+    if (grantFreeCredits) {
+      const { amount } = await getSetting('free_credits');
+      if (amount > 0) {
+        const idempKey = `admin-grant:${user.id}`;
+        const { rows: [w] } = await client.query('SELECT free_balance, purchased_balance FROM wallets WHERE id = $1', [wallet.id]);
+        const balanceBefore = w.free_balance + w.purchased_balance;
+        await client.query(
+          'UPDATE wallets SET free_balance = free_balance + $1, updated_at = now() WHERE id = $2',
+          [amount, wallet.id],
+        );
+        await client.query(
+          `INSERT INTO credit_transactions
+             (wallet_id, transaction_type, credit_source, amount, free_delta, purchased_delta,
+              balance_before, balance_after, idempotency_key, description)
+           VALUES ($1, 'CREDIT', 'FREE_CREDIT', $2, $2, 0, $3, $4, $5, 'Admin-created welcome credits')`,
+          [wallet.id, amount, balanceBefore, balanceBefore + amount, idempKey],
+        );
+      }
+    }
+
+    const { rows: [freshWallet] } = await client.query('SELECT * FROM wallets WHERE id = $1', [wallet.id]);
+    return { user, wallet: freshWallet };
+  });
+
+  ok(res, {
+    user: presentAdminUser({ ...result.user, free_balance: result.wallet.free_balance, purchased_balance: result.wallet.purchased_balance }),
+  }, { status: 201 });
+});
+
+adminRouter.patch('/users/:id', validate({
+  params: z.object({ id: z.coerce.number().int().positive() }),
+  body: z.object({
+    email: z.string().email().max(320).toLowerCase().optional(),
+    password: z.string().min(8).max(128).optional(),
+    displayName: z.string().trim().max(80).nullable().optional(),
+    role: z.enum(['user', 'admin']).optional(),
+    isActive: z.boolean().optional(),
+  }).strict(),
+}), async (req, res) => {
+  const { id } = req.valid.params;
+  const { email, password, displayName, role, isActive } = req.valid.body;
+
+  const sets = [];
+  const vals = [id];
+
+  if (email !== undefined) { vals.push(email); sets.push(`email = $${vals.length}`); }
+  if (password !== undefined) { const h = await hashPassword(password); vals.push(h); sets.push(`password = $${vals.length}`); }
+  if (displayName !== undefined) { vals.push(displayName); sets.push(`display_name = $${vals.length}`); }
+  if (role !== undefined) { vals.push(role); sets.push(`role = $${vals.length}`); }
+  if (isActive !== undefined) {
+    sets.push(isActive ? 'deleted_at = NULL' : `deleted_at = COALESCE(deleted_at, now())`);
+  }
+
+  if (!sets.length) throw badRequest('Nothing to update.');
+
+  let rows;
+  try {
+    ({ rows } = await query(
+      `UPDATE users SET ${sets.join(', ')}, updated_at = now() WHERE id = $1 RETURNING *`,
+      vals,
+    ));
+  } catch (err) {
+    if (err.code === '23505') throw conflict('An account with this email already exists.', 'EMAIL_IN_USE');
+    throw err;
+  }
+  if (!rows[0]) throw notFound('User not found.');
+
+  const { rows: [wallet] } = await query('SELECT * FROM wallets WHERE user_id = $1', [id]);
+  ok(res, { user: presentAdminUser({ ...rows[0], free_balance: wallet?.free_balance ?? 0, purchased_balance: wallet?.purchased_balance ?? 0 }) });
+});
+
+adminRouter.post('/users/:id/adjust-credits', validate({
+  params: z.object({ id: z.coerce.number().int().positive() }),
+  body: z.object({
+    amount: z.number().int().min(-100000).max(100000),
+    creditType: z.enum(['free', 'purchased']).default('free'),
+    description: z.string().trim().max(200).default('Admin adjustment'),
+  }).strict(),
+}), async (req, res) => {
+  const { id } = req.valid.params;
+  const { amount, creditType, description } = req.valid.body;
+  if (amount === 0) throw badRequest('Amount must be non-zero.');
+
+  await withTransaction(async (client) => {
+    const { rows: [user] } = await client.query('SELECT id FROM users WHERE id = $1 AND deleted_at IS NULL', [id]);
+    if (!user) throw notFound('User not found.');
+
+    const wallet = await ensureUserWallet(client, id);
+    const { rows: [w] } = await client.query('SELECT free_balance, purchased_balance FROM wallets WHERE id = $1 FOR UPDATE', [wallet.id]);
+    const balanceBefore = w.free_balance + w.purchased_balance;
+    const balanceAfter = balanceBefore + amount;
+    if (balanceAfter < 0) throw badRequest('Adjustment would result in negative balance.');
+
+    const col = creditType === 'free' ? 'free_balance' : 'purchased_balance';
+    const freeDelta = creditType === 'free' ? amount : 0;
+    const purchasedDelta = creditType === 'purchased' ? amount : 0;
+    const txType = amount > 0 ? 'CREDIT' : 'DEBIT';
+    const source = amount > 0 ? 'FREE_CREDIT' : 'GENERATION_DEBIT';
+
+    await client.query(
+      `UPDATE wallets SET ${col} = ${col} + $1, updated_at = now() WHERE id = $2`,
+      [amount, wallet.id],
+    );
+    await client.query(
+      `INSERT INTO credit_transactions
+         (wallet_id, transaction_type, credit_source, amount, free_delta, purchased_delta,
+          balance_before, balance_after, idempotency_key, description)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      [wallet.id, txType, source, Math.abs(amount), freeDelta, purchasedDelta,
+        balanceBefore, balanceAfter, `admin-adj:${id}:${Date.now()}`, description],
+    );
+  });
+
+  const { rows: [w] } = await query('SELECT * FROM wallets WHERE user_id = $1', [id]);
+  ok(res, { wallet: presentWallet(w) });
 });
 
 export default adminRouter;

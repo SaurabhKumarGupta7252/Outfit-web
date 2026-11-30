@@ -121,6 +121,21 @@
     .empty { text-align: center; padding: 60px 20px; color: #666; }
     .empty .icon { font-size: 48px; margin-bottom: 12px; }
 
+    /* Users table */
+    .data-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .data-table th { text-align: left; padding: 10px 12px; color: #666; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1px solid #2a2d3b; }
+    .data-table td { padding: 10px 12px; border-bottom: 1px solid #1e2130; vertical-align: middle; }
+    .data-table tr:hover td { background: #1e2130; }
+    .pill { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; }
+    .pill-green { background: #22543d; color: #9ae6b4; }
+    .pill-red { background: #742a2a; color: #feb2b2; }
+    .pill-blue { background: #2a4365; color: #90cdf4; }
+    .pill-gray { background: #2d3748; color: #a0aec0; }
+    .search-bar { display: flex; gap: 8px; margin-bottom: 16px; }
+    .search-bar input { flex: 1; padding: 9px 14px; background: #2a2d3b; border: 1px solid #3a3d4b; border-radius: 8px; color: #fff; font-size: 14px; outline: none; }
+    .search-bar input:focus { border-color: #6c63ff; }
+    .credit-badge { font-weight: 700; color: #a78bfa; }
+
     /* Inline upload in category view */
     .cat-upload-section { background: #1a1d27; border: 1px solid #2a2d3b; border-radius: 10px; padding: 16px; margin-bottom: 20px; }
     .cat-upload-section .upload-row { display: flex; align-items: center; gap: 12px; }
@@ -158,7 +173,9 @@
   <div class="main">
     <div class="sidebar">
       <div class="nav-item active" onclick="showDashboard()" id="navDashboard">Dashboard</div>
+      <div class="nav-item" onclick="showUsers()" id="navUsers">Users</div>
       <div class="nav-item" onclick="showBulkUpload()" id="navUpload">Bulk Upload</div>
+      <div class="nav-item" onclick="showSettings()" id="navSettings">Settings</div>
       <hr style="border-color: #2a2d3b; margin: 12px 0;">
       <h3>Categories <button class="btn btn-sm btn-primary" onclick="openCategoryModal()" style="padding:3px 8px; font-size:11px;">+ New</button></h3>
       <div id="categoryNav"></div>
@@ -1002,6 +1019,320 @@
 
     toast('Upload complete: ' + totalCreated + ' templates created');
     loadCategories();
+  }
+
+  // ─── Settings ───────────────────────────────────────────────────────────────
+  async function showSettings() {
+    setActiveNav('navSettings');
+    const content = document.getElementById('content');
+    content.innerHTML = '<h2>Settings</h2><p style="color:#666;font-size:13px">Loading…</p>';
+
+    let settings;
+    try {
+      const res = await api('/admin/settings');
+      settings = res.data.settings;
+    } catch (err) {
+      content.innerHTML = '<p class="error-msg">' + esc(err.message) + '</p>';
+      return;
+    }
+
+    content.innerHTML = `
+      <h2>Settings</h2>
+      <p style="color:#666;font-size:13px;margin-bottom:24px">Changes take effect immediately — no restart needed.</p>
+
+      <div style="display:flex;flex-direction:column;gap:16px;max-width:520px">
+
+        <div class="stat-card">
+          <div style="font-size:15px;font-weight:600;color:#fff;margin-bottom:4px">Free Credits on Signup</div>
+          <div style="color:#999;font-size:12px;margin-bottom:14px">Credits granted to every new user the first time they register (Android, web, or admin-created).</div>
+          <div style="display:flex;align-items:center;gap:10px">
+            <input type="number" id="setFreeCredits" value="${settings.free_credits.amount}" min="0" max="100000"
+              style="width:120px;padding:9px 12px;background:#2a2d3b;border:1px solid #3a3d4b;border-radius:8px;color:#fff;font-size:15px;font-weight:700;outline:none">
+            <span style="color:#666;font-size:13px">credits</span>
+            <button class="btn btn-primary btn-sm" onclick="saveSetting('free_credits', {amount: parseInt(document.getElementById('setFreeCredits').value)})">Save</button>
+          </div>
+        </div>
+
+        <div class="stat-card">
+          <div style="font-size:15px;font-weight:600;color:#fff;margin-bottom:4px">Cost per Generation</div>
+          <div style="color:#999;font-size:12px;margin-bottom:14px">Credits deducted each time a user runs an AI outfit generation.</div>
+          <div style="display:flex;align-items:center;gap:10px">
+            <input type="number" id="setGenCost" value="${settings.generation_cost.credits}" min="1" max="10000"
+              style="width:120px;padding:9px 12px;background:#2a2d3b;border:1px solid #3a3d4b;border-radius:8px;color:#fff;font-size:15px;font-weight:700;outline:none">
+            <span style="color:#666;font-size:13px">credits</span>
+            <button class="btn btn-primary btn-sm" onclick="saveSetting('generation_cost', {credits: parseInt(document.getElementById('setGenCost').value)})">Save</button>
+          </div>
+        </div>
+
+        <div class="stat-card">
+          <div style="font-size:15px;font-weight:600;color:#fff;margin-bottom:4px">Free Credit Grant Limit (per IP / 24 h)</div>
+          <div style="color:#999;font-size:12px;margin-bottom:14px">Max number of devices from the same network that can claim free credits within 24 hours. Prevents farming.</div>
+          <div style="display:flex;align-items:center;gap:10px">
+            <input type="number" id="setIpLimit" value="${settings.free_grant_limits.maxGrantsPerIpPerDay}" min="0" max="1000"
+              style="width:120px;padding:9px 12px;background:#2a2d3b;border:1px solid #3a3d4b;border-radius:8px;color:#fff;font-size:15px;font-weight:700;outline:none">
+            <span style="color:#666;font-size:13px">devices</span>
+            <button class="btn btn-primary btn-sm" onclick="saveSetting('free_grant_limits', {maxGrantsPerIpPerDay: parseInt(document.getElementById('setIpLimit').value)})">Save</button>
+          </div>
+        </div>
+
+      </div>
+    `;
+  }
+
+  async function saveSetting(key, value) {
+    try {
+      await api('/admin/settings/' + key, { method: 'PATCH', body: JSON.stringify(value) });
+      toast('Setting saved');
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  }
+
+  // ─── Users ──────────────────────────────────────────────────────────────────
+  let usersPage = 1;
+  let usersSearch = '';
+  const USERS_PAGE_SIZE = 25;
+
+  async function showUsers(page, search) {
+    setActiveNav('navUsers');
+    usersPage = page || 1;
+    if (search !== undefined) usersSearch = search;
+
+    const content = document.getElementById('content');
+    content.innerHTML = `
+      <div class="content-header">
+        <h2>Users</h2>
+        <button class="btn btn-primary btn-sm" onclick="openCreateUserModal()">+ New User</button>
+      </div>
+      <div class="search-bar">
+        <input type="text" id="userSearch" placeholder="Search by email…" value="${esc(usersSearch)}"
+          onkeyup="if(event.key==='Enter') showUsers(1, this.value)">
+        <button class="btn btn-secondary" onclick="showUsers(1, document.getElementById('userSearch').value)">Search</button>
+      </div>
+      <div id="usersTableWrap">Loading…</div>
+      <div class="pagination" id="usersPagination"></div>
+    `;
+
+    try {
+      const params = new URLSearchParams({ page: usersPage, limit: USERS_PAGE_SIZE });
+      if (usersSearch) params.set('search', usersSearch);
+      const res = await api('/admin/users?' + params);
+      const users = res.data.users;
+      const total = res.meta?.total ?? users.length;
+      const totalPages = Math.ceil(total / USERS_PAGE_SIZE);
+
+      const wrap = document.getElementById('usersTableWrap');
+      if (!users.length) {
+        wrap.innerHTML = '<div class="empty"><div class="icon">👤</div><p>No users found.</p></div>';
+      } else {
+        wrap.innerHTML = `
+          <table class="data-table">
+            <thead><tr>
+              <th>#</th>
+              <th>Email</th>
+              <th>Name</th>
+              <th>Role</th>
+              <th>Credits</th>
+              <th>Status</th>
+              <th>Joined</th>
+              <th>Actions</th>
+            </tr></thead>
+            <tbody>
+              ${users.map(u => `
+                <tr>
+                  <td style="color:#666">${u.id}</td>
+                  <td>${esc(u.email)}${u.googleLinked ? ' <span class="pill pill-blue" title="Google linked">G</span>' : ''}</td>
+                  <td style="color:#aaa">${esc(u.displayName || '—')}</td>
+                  <td>${u.role === 'admin' ? '<span class="pill pill-blue">admin</span>' : '<span class="pill pill-gray">user</span>'}</td>
+                  <td><span class="credit-badge">${u.totalCredits}</span> <span style="color:#666;font-size:11px">(${u.freeBalance}F + ${u.purchasedBalance}P)</span></td>
+                  <td>${u.isActive ? '<span class="pill pill-green">Active</span>' : '<span class="pill pill-red">Deactivated</span>'}</td>
+                  <td style="color:#666">${new Date(u.createdAt).toLocaleDateString()}</td>
+                  <td>
+                    <button class="btn btn-secondary btn-sm" onclick="openEditUserModal(${u.id})">Edit</button>
+                    <button class="btn btn-secondary btn-sm" onclick="openAdjustCreditsModal(${u.id}, '${esc(u.email)}', ${u.totalCredits})">Credits</button>
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        `;
+      }
+
+      const pag = document.getElementById('usersPagination');
+      if (totalPages > 1) {
+        pag.innerHTML = `
+          <button ${usersPage <= 1 ? 'disabled' : ''} onclick="showUsers(${usersPage - 1})">Previous</button>
+          <span class="page-info">Page ${usersPage} of ${totalPages} (${total} users)</span>
+          <button ${usersPage >= totalPages ? 'disabled' : ''} onclick="showUsers(${usersPage + 1})">Next</button>
+        `;
+      }
+    } catch (err) {
+      document.getElementById('usersTableWrap').innerHTML = '<p class="error-msg">' + esc(err.message) + '</p>';
+    }
+  }
+
+  function openCreateUserModal() {
+    openModal(`
+      <h3>Create User</h3>
+      <div class="form-group">
+        <label>Email</label>
+        <input type="email" id="newUserEmail" placeholder="user@example.com">
+      </div>
+      <div class="form-group">
+        <label>Password <span style="color:#666;font-size:11px">(min 8 chars)</span></label>
+        <input type="password" id="newUserPassword" placeholder="Minimum 8 characters">
+      </div>
+      <div class="form-group">
+        <label>Display Name <span style="color:#666;font-size:11px">(optional)</span></label>
+        <input type="text" id="newUserName" placeholder="e.g. John Doe">
+      </div>
+      <div class="form-group">
+        <label>Grant free credits on signup</label>
+        <select id="newUserCredits">
+          <option value="true">Yes (same as Android flow)</option>
+          <option value="false">No</option>
+        </select>
+      </div>
+      <div id="createUserError" class="error-msg"></div>
+      <div class="modal-actions">
+        <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+        <button class="btn btn-primary" onclick="doCreateUser()">Create User</button>
+      </div>
+    `);
+  }
+
+  async function doCreateUser() {
+    const email = document.getElementById('newUserEmail').value.trim();
+    const password = document.getElementById('newUserPassword').value;
+    const displayName = document.getElementById('newUserName').value.trim() || undefined;
+    const grantFreeCredits = document.getElementById('newUserCredits').value === 'true';
+    document.getElementById('createUserError').textContent = '';
+
+    if (!email || !password) { document.getElementById('createUserError').textContent = 'Email and password are required.'; return; }
+
+    try {
+      await api('/admin/users', {
+        method: 'POST',
+        body: JSON.stringify({ email, password, displayName, grantFreeCredits }),
+      });
+      closeModal();
+      toast('User created successfully');
+      showUsers(1, '');
+    } catch (err) {
+      document.getElementById('createUserError').textContent = err.message;
+    }
+  }
+
+  async function openEditUserModal(userId) {
+    let user;
+    try {
+      const res = await api('/admin/users/' + userId);
+      user = res.data.user;
+    } catch (err) { toast(err.message, 'error'); return; }
+
+    openModal(`
+      <h3>Edit User #${user.id}</h3>
+      <div class="form-group">
+        <label>Email</label>
+        <input type="email" id="editUserEmail" value="${esc(user.email)}">
+      </div>
+      <div class="form-group">
+        <label>New Password <span style="color:#666;font-size:11px">(leave blank to keep current)</span></label>
+        <input type="password" id="editUserPassword" placeholder="Leave blank to keep unchanged">
+      </div>
+      <div class="form-group">
+        <label>Display Name</label>
+        <input type="text" id="editUserName" value="${esc(user.displayName || '')}">
+      </div>
+      <div class="form-group">
+        <label>Role</label>
+        <select id="editUserRole">
+          <option value="user" ${user.role === 'user' ? 'selected' : ''}>User</option>
+          <option value="admin" ${user.role === 'admin' ? 'selected' : ''}>Admin</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Account Status</label>
+        <select id="editUserActive">
+          <option value="true" ${user.isActive ? 'selected' : ''}>Active</option>
+          <option value="false" ${!user.isActive ? 'selected' : ''}>Deactivated</option>
+        </select>
+      </div>
+      <div id="editUserError" class="error-msg"></div>
+      <div class="modal-actions">
+        <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+        <button class="btn btn-primary" onclick="doEditUser(${user.id})">Save Changes</button>
+      </div>
+    `);
+  }
+
+  async function doEditUser(userId) {
+    const email = document.getElementById('editUserEmail').value.trim();
+    const password = document.getElementById('editUserPassword').value;
+    const displayName = document.getElementById('editUserName').value.trim() || null;
+    const role = document.getElementById('editUserRole').value;
+    const isActive = document.getElementById('editUserActive').value === 'true';
+    document.getElementById('editUserError').textContent = '';
+
+    const body = { email, role, isActive, displayName };
+    if (password) body.password = password;
+
+    try {
+      await api('/admin/users/' + userId, { method: 'PATCH', body: JSON.stringify(body) });
+      closeModal();
+      toast('User updated');
+      showUsers(usersPage, usersSearch);
+    } catch (err) {
+      document.getElementById('editUserError').textContent = err.message;
+    }
+  }
+
+  function openAdjustCreditsModal(userId, email, currentCredits) {
+    openModal(`
+      <h3>Adjust Credits</h3>
+      <p style="color:#999;font-size:13px;margin-bottom:16px;">${esc(email)} — current: <strong style="color:#a78bfa">${currentCredits}</strong> credits</p>
+      <div class="form-group">
+        <label>Amount <span style="color:#666;font-size:11px">(use negative to deduct)</span></label>
+        <input type="number" id="adjAmount" value="10" placeholder="e.g. 10 or -5">
+      </div>
+      <div class="form-group">
+        <label>Credit Type</label>
+        <select id="adjType">
+          <option value="free">Free Credits</option>
+          <option value="purchased">Purchased Credits</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Description</label>
+        <input type="text" id="adjDesc" value="Admin adjustment" placeholder="Reason for adjustment">
+      </div>
+      <div id="adjError" class="error-msg"></div>
+      <div class="modal-actions">
+        <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+        <button class="btn btn-primary" onclick="doAdjustCredits(${userId})">Apply</button>
+      </div>
+    `);
+  }
+
+  async function doAdjustCredits(userId) {
+    const amount = parseInt(document.getElementById('adjAmount').value);
+    const creditType = document.getElementById('adjType').value;
+    const description = document.getElementById('adjDesc').value.trim() || 'Admin adjustment';
+    document.getElementById('adjError').textContent = '';
+
+    if (!amount || isNaN(amount)) { document.getElementById('adjError').textContent = 'Enter a valid non-zero amount.'; return; }
+
+    try {
+      await api('/admin/users/' + userId + '/adjust-credits', {
+        method: 'POST',
+        body: JSON.stringify({ amount, creditType, description }),
+      });
+      closeModal();
+      toast('Credits adjusted');
+      showUsers(usersPage, usersSearch);
+    } catch (err) {
+      document.getElementById('adjError').textContent = err.message;
+    }
   }
 
   // ─── Utils ──────────────────────────────────────────────────────────────────
