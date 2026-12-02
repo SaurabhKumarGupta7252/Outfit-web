@@ -75,8 +75,8 @@ export async function getGenerationDetail(auth, id) {
 export async function listOwnedGenerations(auth, { status }, limit, offset) {
   const owner = ownerClause(auth, 'g', 1);
   const params = [owner.value];
-  let filter = '';
-  if (status) { params.push(status); filter = ` AND g.status = $${params.length}`; }
+  let filter = ' AND g.admin_hidden = false';
+  if (status) { params.push(status); filter += ` AND g.status = $${params.length}`; }
   const [list, count] = await Promise.all([
     query(
       `${selectGeneration} WHERE ${owner.sql}${filter} ORDER BY g.created_at DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
