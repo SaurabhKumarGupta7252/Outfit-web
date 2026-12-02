@@ -140,6 +140,43 @@
     .cat-upload-section { background: #1a1d27; border: 1px solid #2a2d3b; border-radius: 10px; padding: 16px; margin-bottom: 20px; }
     .cat-upload-section .upload-row { display: flex; align-items: center; gap: 12px; }
     .cat-upload-section .file-info { font-size: 13px; color: #999; }
+
+    /* Filter tabs */
+    .filter-tabs { display: flex; gap: 6px; margin-bottom: 16px; }
+    .filter-tab { padding: 6px 16px; border-radius: 20px; font-size: 12px; font-weight: 600; cursor: pointer; border: 1px solid #3a3d4b; background: #2a2d3b; color: #999; transition: all 0.2s; }
+    .filter-tab:hover { color: #fff; border-color: #6c63ff; }
+    .filter-tab.active { background: #6c63ff; border-color: #6c63ff; color: #fff; }
+
+    /* Toggle switch */
+    .toggle { position: relative; display: inline-block; width: 36px; height: 20px; }
+    .toggle input { opacity: 0; width: 0; height: 0; }
+    .toggle-slider { position: absolute; cursor: pointer; inset: 0; background: #3a3d4b; border-radius: 20px; transition: .2s; }
+    .toggle-slider:before { position: absolute; content: ""; height: 14px; width: 14px; left: 3px; bottom: 3px; background: #666; border-radius: 50%; transition: .2s; }
+    .toggle input:checked + .toggle-slider { background: #38a169; }
+    .toggle input:checked + .toggle-slider:before { transform: translateX(16px); background: #fff; }
+    .parent-row td { background: #1e2232; font-weight: 600; }
+    .sub-row td:first-child { padding-left: 28px; }
+
+    /* Large modal (history viewer) */
+    .modal-lg { width: 780px; max-width: 95vw; max-height: 85vh; display: flex; flex-direction: column; }
+    .modal-lg .modal-body { overflow-y: auto; flex: 1; padding-top: 4px; }
+    .gen-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+    .gen-card { background: #0f1117; border-radius: 10px; overflow: hidden; border: 1px solid #2a2d3b; }
+    .gen-card.hidden-card { border-color: #742a2a; opacity: 0.75; }
+    .gen-card .gen-thumb { position: relative; width: 100%; aspect-ratio: 3/4; background: linear-gradient(135deg, #2a2d3b 0%, #1a1d27 100%); overflow: hidden; }
+    .gen-card .gen-thumb img { width: 100%; height: 100%; object-fit: cover; position: absolute; inset: 0; z-index: 1; }
+    .gen-card .gen-thumb img:not([src]), .gen-card .gen-thumb img[src=''] { opacity: 0; }
+    .gen-card .gen-thumb .thumb-placeholder { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
+    .gen-card .gen-thumb .thumb-placeholder span { font-size: 20px; font-weight: 800; letter-spacing: 4px; text-transform: uppercase; color: rgba(108,99,255,0.18); font-family: 'Georgia', serif; transform: rotate(-25deg); user-select: none; }
+    .gen-card .gen-thumb .thumb-no-image { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: #444; }
+    .gen-card .gen-thumb .thumb-no-image .no-img-icon { font-size: 28px; }
+    .gen-card .gen-thumb .thumb-no-image .no-img-text { font-size: 11px; color: #555; text-align: center; line-height: 1.4; }
+    .gen-card .gen-thumb .hidden-badge { position: absolute; top: 6px; left: 6px; background: rgba(229,62,62,0.9); color: #fff; font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 10px; letter-spacing: 0.5px; z-index: 2; }
+    .gen-card .gen-info { padding: 8px 10px; }
+    .gen-card .gen-info .tpl-name { font-size: 12px; font-weight: 500; color: #ccc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .gen-card .gen-info .gen-meta { font-size: 11px; color: #666; margin-top: 2px; }
+    .gen-card .gen-actions { padding: 6px 10px 10px; display: flex; gap: 5px; }
+    .gen-card .gen-actions button { flex: 1; padding: 5px 4px; font-size: 11px; border-radius: 6px; border: none; cursor: pointer; font-weight: 600; }
   </style>
 </head>
 <body>
@@ -173,6 +210,7 @@
   <div class="main">
     <div class="sidebar">
       <div class="nav-item active" onclick="showDashboard()" id="navDashboard">Dashboard</div>
+      <div class="nav-item" onclick="showCategoriesManage()" id="navCategoriesManage">Categories</div>
       <div class="nav-item" onclick="showUsers()" id="navUsers">Users</div>
       <div class="nav-item" onclick="showBulkUpload()" id="navUpload">Bulk Upload</div>
       <div class="nav-item" onclick="showSettings()" id="navSettings">Settings</div>
@@ -1021,6 +1059,167 @@
     loadCategories();
   }
 
+  // ─── Categories Management ───────────────────────────────────────────────────
+  let catFilter = 'all'; // 'all' | 'active' | 'inactive'
+
+  async function showCategoriesManage() {
+    setActiveNav('navCategoriesManage');
+    const content = document.getElementById('content');
+    content.innerHTML = `
+      <div class="content-header">
+        <h2>Categories</h2>
+        <button class="btn btn-primary btn-sm" onclick="openCategoryModal()">+ New Category</button>
+      </div>
+      <div class="filter-tabs">
+        <div class="filter-tab ${catFilter==='all'?'active':''}" onclick="setCatFilter('all')">All</div>
+        <div class="filter-tab ${catFilter==='active'?'active':''}" onclick="setCatFilter('active')">Active</div>
+        <div class="filter-tab ${catFilter==='inactive'?'active':''}" onclick="setCatFilter('inactive')">Inactive</div>
+      </div>
+      <div id="catManageWrap">Loading…</div>
+    `;
+    await loadCategoriesManage();
+  }
+
+  function setCatFilter(f) {
+    catFilter = f;
+    showCategoriesManage();
+  }
+
+  async function loadCategoriesManage() {
+    const wrap = document.getElementById('catManageWrap');
+    if (!wrap) return;
+    try {
+      const res = await api('/admin/categories-all');
+      let cats = res.data.categories;
+
+      if (catFilter === 'active') cats = cats.filter(c => c.is_active);
+      else if (catFilter === 'inactive') cats = cats.filter(c => !c.is_active);
+
+      if (!cats.length) {
+        wrap.innerHTML = '<div class="empty"><div class="icon">📂</div><p>No categories found.</p></div>';
+        return;
+      }
+
+      // Group: parents first, then children under their parent
+      const parents = cats.filter(c => !c.parent_id);
+      const childrenMap = {};
+      cats.filter(c => c.parent_id).forEach(c => {
+        if (!childrenMap[c.parent_id]) childrenMap[c.parent_id] = [];
+        childrenMap[c.parent_id].push(c);
+      });
+
+      // Flatten into display order: parent row then its children
+      const rows = [];
+      parents.forEach(p => {
+        rows.push({ ...p, _isParent: true });
+        (childrenMap[p.id] || []).forEach(c => rows.push({ ...c, _isParent: false }));
+      });
+      // Orphaned children (parent filtered out)
+      cats.filter(c => c.parent_id && !parents.find(p => p.id === c.parent_id))
+        .forEach(c => rows.push({ ...c, _isParent: false }));
+
+      wrap.innerHTML = `
+        <table class="data-table">
+          <thead><tr>
+            <th>Name</th>
+            <th>Slug</th>
+            <th>Type</th>
+            <th>Templates</th>
+            <th>Order</th>
+            <th>Active</th>
+            <th>Actions</th>
+          </tr></thead>
+          <tbody>
+            ${rows.map(c => `
+              <tr class="${c._isParent ? 'parent-row' : 'sub-row'}">
+                <td class="${c._isParent ? '' : ''}">
+                  ${!c._isParent ? '<span style="color:#444;margin-right:6px">└</span>' : ''}
+                  ${esc(c.name)}
+                </td>
+                <td style="color:#666;font-size:12px">${esc(c.slug)}</td>
+                <td>${c._isParent ? '<span class="pill pill-blue">Parent</span>' : '<span class="pill pill-gray">Sub</span>'}</td>
+                <td style="color:#a78bfa;font-weight:600">${c.template_count}</td>
+                <td style="color:#666">${c.display_order}</td>
+                <td>
+                  <label class="toggle" title="${c.is_active ? 'Click to deactivate' : 'Click to activate'}">
+                    <input type="checkbox" ${c.is_active ? 'checked' : ''} onchange="toggleCategoryActive('${c.id}', this.checked, '${esc(c.name)}')">
+                    <span class="toggle-slider"></span>
+                  </label>
+                </td>
+                <td style="display:flex;gap:6px;flex-wrap:wrap">
+                  <button class="btn btn-secondary btn-sm" onclick="openEditCategoryModal('${c.id}')">Edit</button>
+                  ${c._isParent ? `<button class="btn btn-secondary btn-sm" onclick="openSubcategoryModal('${c.id}', '${esc(c.name)}')">+ Sub</button>` : ''}
+                  <button class="btn btn-danger btn-sm" onclick="openPurgeCategoryModal('${c.id}', '${esc(c.name)}', ${c._isParent}, ${c.template_count})">Delete</button>
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      `;
+    } catch (err) {
+      if (wrap) wrap.innerHTML = '<p class="error-msg">' + esc(err.message) + '</p>';
+    }
+  }
+
+  function openPurgeCategoryModal(id, name, isParent, templateCount) {
+    const childWarning = isParent
+      ? `<div style="background:#2d1515;border:1px solid #742a2a;border-radius:8px;padding:12px;margin-bottom:14px;font-size:13px;color:#feb2b2">
+           ⚠️ This is a <strong>parent category</strong>. All its subcategories and their templates will also be permanently deleted.
+         </div>`
+      : '';
+    openModal(`
+      <h3 style="color:#fc8181">Permanently Delete Category</h3>
+      <p style="color:#999;font-size:13px;margin-bottom:14px">This cannot be undone.</p>
+      ${childWarning}
+      <div style="background:#1e2130;border-radius:8px;padding:14px;margin-bottom:16px;font-size:13px">
+        <div style="margin-bottom:6px"><span style="color:#666">Category:</span> <strong>${esc(name)}</strong></div>
+        <div><span style="color:#666">Templates that will be deleted:</span> <strong style="color:#fc8181">${templateCount}${isParent ? '+' : ''}</strong></div>
+      </div>
+      <p style="font-size:13px;color:#999;margin-bottom:10px">Type <strong style="color:#fff">${esc(name)}</strong> to confirm:</p>
+      <div class="form-group">
+        <input type="text" id="purgeConfirmInput" placeholder="Type category name…" oninput="document.getElementById('purgeBtn').disabled = this.value !== '${esc(name)}'">
+      </div>
+      <div id="purgeError" class="error-msg"></div>
+      <div class="modal-actions">
+        <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+        <button class="btn btn-danger" id="purgeBtn" disabled onclick="doPurgeCategory('${id}', '${esc(name)}')">Delete Permanently</button>
+      </div>
+    `);
+  }
+
+  async function doPurgeCategory(id, name) {
+    document.getElementById('purgeError').textContent = '';
+    try {
+      const res = await api('/admin/categories/' + id + '/purge', { method: 'DELETE' });
+      closeModal();
+      toast(`Deleted "${name}" — ${res.data.templatesDeleted} templates removed`, 'success');
+      loadCategories();
+      loadCategoriesManage();
+    } catch (err) {
+      document.getElementById('purgeError').textContent = err.message;
+    }
+  }
+
+  async function toggleCategoryActive(id, active, name) {
+    try {
+      if (!active && !confirm(`Deactivate "${name}"?${'\n'}Users won't see it in the app.`)) {
+        // Revert the toggle
+        await loadCategoriesManage();
+        return;
+      }
+      await api('/admin/categories/' + id, {
+        method: 'PATCH',
+        body: JSON.stringify({ isActive: active }),
+      });
+      toast(active ? `"${name}" activated` : `"${name}" deactivated`);
+      loadCategories(); // refresh sidebar
+      loadCategoriesManage(); // refresh table
+    } catch (err) {
+      toast(err.message, 'error');
+      loadCategoriesManage(); // revert toggle on error
+    }
+  }
+
   // ─── Settings ───────────────────────────────────────────────────────────────
   async function showSettings() {
     setActiveNav('navSettings');
@@ -1150,6 +1349,7 @@
                   <td>
                     <button class="btn btn-secondary btn-sm" onclick="openEditUserModal(${u.id})">Edit</button>
                     <button class="btn btn-secondary btn-sm" onclick="openAdjustCreditsModal(${u.id}, '${esc(u.email)}', ${u.totalCredits})">Credits</button>
+                    <button class="btn btn-secondary btn-sm" onclick="openUserHistoryModal(${u.id}, '${esc(u.email)}')">History</button>
                   </td>
                 </tr>
               `).join('')}
@@ -1333,6 +1533,152 @@
     } catch (err) {
       document.getElementById('adjError').textContent = err.message;
     }
+  }
+
+  // ─── User Generation History ─────────────────────────────────────────────────
+  let _historyUserId = null;
+  let _historyEmail = '';
+  let _historyPage = 1;
+  let _historyStatus = '';
+
+  async function openUserHistoryModal(userId, email) {
+    _historyUserId = userId;
+    _historyEmail = email;
+    _historyPage = 1;
+    _historyStatus = '';
+    _renderHistoryModal();
+  }
+
+  function _renderHistoryModal() {
+    const statusOptions = ['', 'COMPLETED', 'FAILED', 'REFUNDED', 'PENDING', 'SUBMITTED', 'PROCESSING'];
+    const opts = statusOptions.map(s =>
+      `<option value="${s}" ${_historyStatus === s ? 'selected' : ''}>${s || 'All Statuses'}</option>`
+    ).join('');
+    document.getElementById('modalRoot').innerHTML = `
+      <div class="modal-overlay" onclick="if(event.target===this)closeModal()">
+        <div class="modal modal-lg">
+          <h3 style="margin-bottom:14px">Generation History — <span style="color:#a78bfa;font-size:15px">${esc(_historyEmail)}</span></h3>
+          <div style="display:flex;gap:8px;margin-bottom:14px;align-items:center;flex-wrap:wrap;">
+            <select id="histStatusFilter" style="padding:7px 12px;background:#2a2d3b;border:1px solid #3a3d4b;border-radius:8px;color:#fff;font-size:13px;outline:none" onchange="_historyStatus=this.value;_historyPage=1;_loadHistoryContent()">${opts}</select>
+            <span id="histMeta" style="color:#666;font-size:12px;margin-left:4px"></span>
+          </div>
+          <div class="modal-body" id="histBody"><p style="color:#666;font-size:13px;text-align:center;padding:40px 0">Loading…</p></div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;padding-top:12px;border-top:1px solid #2a2d3b">
+            <div id="histPag" style="display:flex;gap:8px;align-items:center;"></div>
+            <button class="btn btn-secondary btn-sm" onclick="closeModal()">Close</button>
+          </div>
+        </div>
+      </div>`;
+    _loadHistoryContent();
+  }
+
+  async function _loadHistoryContent() {
+    const body = document.getElementById('histBody');
+    if (!body) return;
+    body.innerHTML = '<p style="color:#666;font-size:13px;text-align:center;padding:40px 0">Loading…</p>';
+    try {
+      const params = new URLSearchParams({ page: _historyPage, limit: 12 });
+      if (_historyStatus) params.set('status', _historyStatus);
+      const res = await api(`/admin/users/${_historyUserId}/generations?` + params);
+      const gens = res.data.generations;
+      const total = res.meta?.total ?? gens.length;
+      const totalPages = Math.ceil(total / 12);
+
+      const metaEl = document.getElementById('histMeta');
+      if (metaEl) metaEl.textContent = `${total} generation${total !== 1 ? 's' : ''}`;
+
+      if (!gens.length) {
+        body.innerHTML = '<div class="empty"><div class="icon">🖼️</div><p>No generations found.</p></div>';
+      } else {
+        body.innerHTML = `<div class="gen-grid">${gens.map(g => {
+          const date = new Date(g.createdAt).toLocaleDateString();
+          const time = new Date(g.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          const isCompleted = g.status === 'COMPLETED';
+          const statusColor = isCompleted ? 'pill-green' : (g.status === 'FAILED' || g.status === 'REFUNDED') ? 'pill-red' : 'pill-gray';
+          return `
+            <div class="gen-card ${g.adminHidden ? 'hidden-card' : ''}" id="gen-card-${g.id}">
+              <div class="gen-thumb">
+                ${isCompleted && g.outputUrl
+                  ? `<div class="thumb-placeholder"><span>OUTFIT</span></div><img id="gen-img-${g.id}" alt="">`
+                  : `<div class="thumb-no-image"><div class="no-img-icon">🚫</div><div class="no-img-text">Not generated<br><span style="color:#3a3d4b;font-size:10px">${g.status}</span></div></div>`}
+                ${g.adminHidden ? '<div class="hidden-badge">HIDDEN</div>' : ''}
+              </div>
+              <div class="gen-info">
+                <div class="tpl-name" title="${esc(g.templateName)}">${esc(g.templateName)}</div>
+                <div class="gen-meta">${date} ${time} · <span class="pill ${statusColor}" style="font-size:10px">${g.status}</span></div>
+                <div class="gen-meta">${g.creditsCharged} credit${g.creditsCharged !== 1 ? 's' : ''}${g.adminHiddenReason ? ' · <span style="color:#fc8181">'+esc(g.adminHiddenReason)+'</span>' : ''}</div>
+              </div>
+              <div class="gen-actions">
+                ${g.adminHidden
+                  ? `<button class="btn btn-success" onclick="doRestrictGeneration('${g.id}', false, null)" style="background:#2f855a">Unhide</button>`
+                  : `<button class="btn btn-secondary" onclick="openRestrictReasonModal('${g.id}')">Restrict</button>`}
+                <button class="btn btn-danger" style="flex:0 0 auto;padding:5px 8px" onclick="doDeleteGeneration('${g.id}')">🗑</button>
+              </div>
+            </div>`;
+        }).join('')}</div>`;
+
+        // Load images
+        gens.forEach(g => {
+          if (g.status === 'COMPLETED' && g.outputUrl) {
+            const img = document.getElementById('gen-img-' + g.id);
+            if (img) loadAuthImage(img, g.outputUrl);
+          }
+        });
+      }
+
+      // Pagination
+      const pagEl = document.getElementById('histPag');
+      if (pagEl && totalPages > 1) {
+        pagEl.innerHTML = `
+          <button class="btn btn-secondary btn-sm" ${_historyPage <= 1 ? 'disabled' : ''} onclick="_historyPage--;_loadHistoryContent()">←</button>
+          <span style="font-size:12px;color:#999">Page ${_historyPage} / ${totalPages}</span>
+          <button class="btn btn-secondary btn-sm" ${_historyPage >= totalPages ? 'disabled' : ''} onclick="_historyPage++;_loadHistoryContent()">→</button>`;
+      } else if (pagEl) { pagEl.innerHTML = ''; }
+    } catch (err) {
+      if (body) body.innerHTML = '<p class="error-msg">' + esc(err.message) + '</p>';
+    }
+  }
+
+  function openRestrictReasonModal(genId) {
+    // Keep history modal open underneath by pushing a second modal on top
+    const overlay = document.createElement('div');
+    overlay.className = 'modal-overlay';
+    overlay.id = 'restrictOverlay';
+    overlay.style.zIndex = '1000';
+    overlay.innerHTML = `
+      <div class="modal">
+        <h3>Restrict Generation</h3>
+        <p style="color:#999;font-size:13px;margin-bottom:14px">The image will be hidden from the user's account. You can unhide it later.</p>
+        <div class="form-group">
+          <label>Reason <span style="color:#666;font-size:11px">(optional)</span></label>
+          <input type="text" id="restrictReason" placeholder="e.g. Inappropriate content" maxlength="200">
+        </div>
+        <div class="modal-actions">
+          <button class="btn btn-secondary" onclick="document.getElementById('restrictOverlay').remove()">Cancel</button>
+          <button class="btn btn-danger" onclick="doRestrictGeneration('${genId}', true, document.getElementById('restrictReason').value.trim() || null); document.getElementById('restrictOverlay').remove()">Restrict</button>
+        </div>
+      </div>`;
+    document.body.appendChild(overlay);
+  }
+
+  async function doRestrictGeneration(genId, hidden, reason) {
+    try {
+      await api('/admin/generations/' + genId, {
+        method: 'PATCH',
+        body: JSON.stringify({ adminHidden: hidden, ...(reason ? { reason } : {}) }),
+      });
+      toast(hidden ? 'Generation hidden from user' : 'Generation restored', 'success');
+      _loadHistoryContent();
+    } catch (err) { toast(err.message, 'error'); }
+  }
+
+  async function doDeleteGeneration(genId) {
+    if (!confirm('Permanently delete this generation? The output image will also be removed. This cannot be undone.')) return;
+    try {
+      await api('/admin/generations/' + genId, { method: 'DELETE' });
+      toast('Generation permanently deleted', 'success');
+      _loadHistoryContent();
+    } catch (err) { toast(err.message, 'error'); }
   }
 
   // ─── Utils ──────────────────────────────────────────────────────────────────

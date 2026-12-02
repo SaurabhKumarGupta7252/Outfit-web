@@ -12,7 +12,7 @@ import { presentTemplate } from '../templates/templates.service.js';
 import { presentWallet, ensureUserWallet } from '../wallet/wallet.service.js';
 import { parseBulkUpload } from './admin.upload.js';
 import { bulkUploadTemplates, getCategoryTree, getTemplatesForCategory, uploadTemplatesToCategory } from './admin.service.js';
-import { storeBuffer } from '../images/images.service.js';
+import { fetchImageBytes, storeBuffer } from '../images/images.service.js';
 import { hashPassword } from '../../security/password.js';
 import { getSetting } from '../../services/settings.js';
 
@@ -93,12 +93,38 @@ adminRouter.delete('/categories/:id', validate({ params: idParams }), async (req
     [req.valid.params.id],
   );
   if (!rows[0]) throw notFound('Category not found.');
-  // Also deactivate child categories
-  await query(
-    'UPDATE categories SET is_active = false WHERE parent_id = $1',
-    [req.valid.params.id],
-  );
+  await query('UPDATE categories SET is_active = false WHERE parent_id = $1', [req.valid.params.id]);
   ok(res, { deleted: true });
+});
+
+// Hard delete — permanently removes the category, all its children, and all their templates/images.
+adminRouter.delete('/categories/:id/purge', validate({ params: idParams }), async (req, res) => {
+  const { id } = req.valid.params;
+
+  const result = await withTransaction(async (client) => {
+    const { rows: [cat] } = await client.query('SELECT id, name FROM categories WHERE id = $1', [id]);
+    if (!cat) throw notFound('Category not found.');
+
+    // Collect the category and all its children
+    const { rows: children } = await client.query('SELECT id FROM categories WHERE parent_id = $1', [id]);
+    const allIds = [id, ...children.map((c) => c.id)];
+    const placeholders = allIds.map((_, i) => `$${i + 1}`).join(', ');
+
+    // Count what will be deleted (for the response)
+    const { rows: [counts] } = await client.query(
+      `SELECT count(*)::int AS templates FROM templates WHERE category_id IN (${placeholders})`,
+      allIds,
+    );
+
+    // Delete templates first (RESTRICT constraint); template_images cascade from templates
+    await client.query(`DELETE FROM templates WHERE category_id IN (${placeholders})`, allIds);
+    // Delete children, then parent (parent_id SET NULL but children already gone)
+    await client.query(`DELETE FROM categories WHERE id IN (${placeholders})`, allIds);
+
+    return { categoriesDeleted: allIds.length, templatesDeleted: counts.templates };
+  });
+
+  ok(res, { purged: true, ...result });
 });
 
 // Upload icon image for a category
@@ -195,6 +221,19 @@ adminRouter.get('/category-tree', async (_req, res) => {
   ok(res, { categories: tree });
 });
 
+// All categories including inactive (for management view)
+adminRouter.get('/categories-all', async (_req, res) => {
+  const { rows } = await query(
+    `SELECT c.*,
+       p.name AS parent_name,
+       (SELECT count(*)::int FROM templates t WHERE t.category_id = c.id) AS template_count
+     FROM categories c
+     LEFT JOIN categories p ON p.id = c.parent_id
+     ORDER BY COALESCE(p.name, c.name), c.parent_id NULLS FIRST, c.display_order, c.name`,
+  );
+  ok(res, { categories: rows });
+});
+
 // ─── Category templates (for admin panel) ─────────────────────────────────────
 
 adminRouter.get('/categories/:id/templates', validate({ params: idParams, query: z.object(paginationQuery) }), async (req, res) => {
@@ -230,6 +269,84 @@ adminRouter.get('/wallets', validate({ query: z.object(paginationQuery) }), asyn
   ok(res, {
     wallets: list.rows.map((row) => ({ ...presentWallet(row), userId: row.user_id, email: row.email, guestSessionId: row.guest_session_id })),
   }, { meta: pageMeta(page, count.rows[0].total) });
+});
+
+// ─── User generation history (admin) ─────────────────────────────────────────
+
+adminRouter.get('/users/:id/generations', validate({
+  params: z.object({ id: z.coerce.number().int().positive() }),
+  query: z.object({ ...paginationQuery, status: z.string().optional() }),
+}), async (req, res) => {
+  const { id } = req.valid.params;
+  const { status, ...page } = req.valid.query;
+  const params = [id];
+  let filter = '';
+  if (status) { params.push(status); filter = ` AND g.status = $${params.length}`; }
+  const [list, count] = await Promise.all([
+    query(
+      `SELECT g.*, t.name AS template_name, t.preview_image_url AS template_preview_url
+         FROM generations g JOIN templates t ON t.id = g.template_id
+        WHERE g.user_id = $1${filter}
+        ORDER BY g.created_at DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+      [...params, page.limit, offsetOf(page)],
+    ),
+    query(`SELECT count(*)::int AS total FROM generations g WHERE g.user_id = $1${filter}`, params),
+  ]);
+  ok(res, {
+    generations: list.rows.map((g) => ({
+      id: g.id,
+      status: g.status,
+      adminHidden: g.admin_hidden,
+      adminHiddenReason: g.admin_hidden_reason,
+      templateName: g.template_name,
+      templatePreviewUrl: g.template_preview_url,
+      outputImageId: g.output_image_id,
+      outputUrl: g.output_image_id ? `/api/v1/admin/images/${g.output_image_id}/content` : null,
+      creditsCharged: g.application_credits,
+      createdAt: g.created_at,
+      completedAt: g.completed_at,
+    })),
+  }, { meta: pageMeta(page, count.rows[0].total) });
+});
+
+adminRouter.patch('/generations/:id', validate({
+  params: z.object({ id: z.string().uuid() }),
+  body: z.object({
+    adminHidden: z.boolean(),
+    reason: z.string().trim().max(200).optional(),
+  }).strict(),
+}), async (req, res) => {
+  const { id } = req.valid.params;
+  const { adminHidden, reason } = req.valid.body;
+  const { rows: [row] } = await query(
+    `UPDATE generations
+        SET admin_hidden = $2,
+            admin_hidden_at = CASE WHEN $2 THEN now() ELSE NULL END,
+            admin_hidden_reason = $3,
+            updated_at = now()
+      WHERE id = $1 RETURNING id, admin_hidden`,
+    [id, adminHidden, reason ?? null],
+  );
+  if (!row) throw notFound('Generation not found.');
+  ok(res, { id: row.id, adminHidden: row.admin_hidden });
+});
+
+adminRouter.delete('/generations/:id', validate({
+  params: z.object({ id: z.string().uuid() }),
+}), async (req, res) => {
+  const { id } = req.valid.params;
+  await withTransaction(async (client) => {
+    const { rows: [gen] } = await client.query('SELECT output_image_id, uploaded_image_id FROM generations WHERE id = $1', [id]);
+    if (!gen) throw notFound('Generation not found.');
+    // Null out image references before deleting (SET NULL FK) then delete the generation
+    await client.query('UPDATE generations SET output_image_id = NULL, uploaded_image_id = NULL WHERE id = $1', [id]);
+    await client.query('DELETE FROM generations WHERE id = $1', [id]);
+    // Soft-delete the output image record if it exists
+    if (gen.output_image_id) {
+      await client.query('UPDATE images SET deleted_at = now() WHERE id = $1', [gen.output_image_id]);
+    }
+  });
+  ok(res, { deleted: true });
 });
 
 // ─── Generations ─────────────────────────────────────────────────────────────
@@ -272,6 +389,20 @@ adminRouter.get('/generations', validate({ query: generationsQuery }), async (re
       completedAt: row.completed_at,
     })),
   }, { meta: pageMeta(page, count.rows[0].total) });
+});
+
+// ─── Images (admin proxy — bypasses ownership check) ─────────────────────────
+
+adminRouter.get('/images/:id/content', validate({ params: z.object({ id: z.coerce.number().int().positive() }) }), async (req, res) => {
+  const { rows: [image] } = await query('SELECT * FROM images WHERE id = $1 AND deleted_at IS NULL', [req.valid.params.id]);
+  if (!image) throw notFound('Image not found.');
+  const content = await fetchImageBytes(image);
+  res.set({
+    'Content-Type': content.contentType,
+    'Cache-Control': 'private, max-age=300',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  res.status(200).send(content.body);
 });
 
 // ─── Settings ────────────────────────────────────────────────────────────────

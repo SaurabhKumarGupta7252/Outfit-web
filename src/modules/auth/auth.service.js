@@ -68,7 +68,7 @@ export async function signInGuest(input, ip) {
     if (!installation.free_credit_claimed) {
       const eligibility = await evaluateFreeCreditEligibility(client, installation);
       freeCreditsReason = eligibility.reason;
-      if (eligibility.eligible) {
+      if (eligibility.eligible && amount > 0) {
         const { rows } = await client.query('SELECT fn_grant_free_credits($1, $2, $3) AS granted', [installation.id, wallet.id, amount]);
         freeCreditsGranted = rows[0].granted;
         freeCreditsReason = null;
