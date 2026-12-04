@@ -405,6 +405,83 @@ adminRouter.get('/images/:id/content', validate({ params: z.object({ id: z.coerc
   res.status(200).send(content.body);
 });
 
+// ─── Free-credit bulk grant controls ─────────────────────────────────────────
+
+// How many installations haven't claimed free credits yet, and how many have an active wallet.
+adminRouter.get('/unclaimed-preview', async (_req, res) => {
+  const { rows: [row] } = await query(`
+    SELECT
+      count(*)::int                                                             AS total,
+      count(gs.id)::int                                                        AS with_wallet
+    FROM device_installations di
+    LEFT JOIN guest_sessions gs ON gs.installation_id = di.id AND gs.status = 'active'
+    LEFT JOIN wallets         w  ON w.guest_session_id = gs.id
+    WHERE di.free_credit_claimed = false
+  `);
+  ok(res, { unclaimedCount: row.total, withWalletCount: row.with_wallet });
+});
+
+// Grant the current free_credits amount to every unclaimed installation that already has a
+// wallet (i.e. the user opened the app at least once). Installations with no wallet are left
+// unclaimed so the normal sign-in flow grants credits when they first open.
+adminRouter.post('/grant-unclaimed', async (_req, res) => {
+  const { amount } = await getSetting('free_credits');
+  if (amount <= 0) throw badRequest('Set free_credits > 0 before granting.');
+
+  const { rows } = await withTransaction(async (client) => {
+    const { rows: granted } = await client.query(`
+      WITH targets AS (
+        SELECT di.id AS install_id, w.id AS wallet_id,
+               (w.free_balance + w.purchased_balance) AS bal
+          FROM device_installations di
+          JOIN guest_sessions gs ON gs.installation_id = di.id AND gs.status = 'active'
+          JOIN wallets         w  ON w.guest_session_id = gs.id
+         WHERE di.free_credit_claimed = false
+           FOR UPDATE OF di
+      ),
+      mark_claimed AS (
+        UPDATE device_installations
+           SET free_credit_claimed = true, free_credit_claimed_at = now()
+         WHERE id IN (SELECT install_id FROM targets)
+      ),
+      update_wallets AS (
+        UPDATE wallets
+           SET free_balance = free_balance + $1, updated_at = now()
+         WHERE id IN (SELECT wallet_id FROM targets)
+      )
+      INSERT INTO credit_transactions
+        (wallet_id, transaction_type, credit_source, amount,
+         free_delta, purchased_delta, balance_before, balance_after,
+         idempotency_key, description)
+      SELECT wallet_id, 'CREDIT', 'FREE_CREDIT', $1,
+             $1, 0, bal, bal + $1,
+             'bulk-grant:' || wallet_id::text,
+             'Admin bulk grant to existing users'
+        FROM targets
+      ON CONFLICT (idempotency_key) DO NOTHING
+      RETURNING wallet_id
+    `, [amount]);
+    return granted;
+  });
+
+  ok(res, { granted: rows.length, amount });
+});
+
+// Mark all unclaimed installations as claimed without granting any credits.
+// After this only brand-new installs will receive free credits.
+adminRouter.post('/skip-unclaimed', async (_req, res) => {
+  const { rows: [{ skipped }] } = await query(`
+    WITH updated AS (
+      UPDATE device_installations
+         SET free_credit_claimed = true, free_credit_claimed_at = now()
+       WHERE free_credit_claimed = false
+      RETURNING id
+    )
+    SELECT count(*)::int AS skipped FROM updated
+  `);
+  ok(res, { skipped });
+});
+
 // ─── Settings ────────────────────────────────────────────────────────────────
 
 const EDITABLE_SETTINGS = {

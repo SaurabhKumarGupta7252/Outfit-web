@@ -1274,8 +1274,77 @@
           </div>
         </div>
 
+        <div class="stat-card" id="unclaimedCard">
+          <div style="font-size:15px;font-weight:600;color:#fff;margin-bottom:4px">Existing Unclaimed Installations</div>
+          <div style="color:#999;font-size:12px;margin-bottom:14px">Installations where free credits were never granted. Choose what to do with them.</div>
+          <div id="unclaimedBody" style="color:#666;font-size:13px">Loading…</div>
+        </div>
+
       </div>
     `;
+    loadUnclaimedPreview();
+  }
+
+  async function loadUnclaimedPreview() {
+    const el = document.getElementById('unclaimedBody');
+    if (!el) return;
+    try {
+      const res = await api('/admin/unclaimed-preview');
+      const { unclaimedCount, withWalletCount } = res.data;
+      if (unclaimedCount === 0) {
+        el.innerHTML = '<span style="color:#38a169">✓ All installations have been handled — no unclaimed credits.</span>';
+        return;
+      }
+      const { amount } = (await api('/admin/settings')).data.settings.free_credits;
+      el.innerHTML = `
+        <div style="display:flex;gap:12px;margin-bottom:14px;flex-wrap:wrap">
+          <div style="background:#2a2d3b;border-radius:8px;padding:10px 16px;text-align:center">
+            <div style="font-size:22px;font-weight:700;color:#a78bfa">${unclaimedCount}</div>
+            <div style="font-size:11px;color:#666;margin-top:2px">Total unclaimed</div>
+          </div>
+          <div style="background:#2a2d3b;border-radius:8px;padding:10px 16px;text-align:center">
+            <div style="font-size:22px;font-weight:700;color:#68d391">${withWalletCount}</div>
+            <div style="font-size:11px;color:#666;margin-top:2px">Will receive credits</div>
+          </div>
+          <div style="background:#2a2d3b;border-radius:8px;padding:10px 16px;text-align:center">
+            <div style="font-size:22px;font-weight:700;color:#fc8181">${unclaimedCount - withWalletCount}</div>
+            <div style="font-size:11px;color:#666;margin-top:2px">Never opened app</div>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn btn-success" onclick="doGrantUnclaimed(${amount})">
+            Grant ${amount} credits to ${withWalletCount} existing users
+          </button>
+          <button class="btn btn-secondary" onclick="doSkipUnclaimed(${unclaimedCount})">
+            Skip — new installs only
+          </button>
+        </div>
+        <div style="color:#666;font-size:11px;margin-top:10px">
+          <strong style="color:#aaa">Grant</strong> — sends ${amount} credits now to users who already opened the app.<br>
+          <strong style="color:#aaa">Skip</strong> — marks all as handled; only brand-new installs get credits going forward.
+        </div>
+      `;
+    } catch (err) {
+      if (el) el.innerHTML = '<span class="error-msg">' + esc(err.message) + '</span>';
+    }
+  }
+
+  async function doGrantUnclaimed(amount) {
+    if (!confirm(`Grant ${amount} credits to all existing unclaimed users now?\nThis cannot be undone.`)) return;
+    try {
+      const res = await api('/admin/grant-unclaimed', { method: 'POST' });
+      toast(`Granted ${amount} credits to ${res.data.granted} users`, 'success');
+      loadUnclaimedPreview();
+    } catch (err) { toast(err.message, 'error'); }
+  }
+
+  async function doSkipUnclaimed(count) {
+    if (!confirm(`Mark all ${count} unclaimed installations as handled?\nOnly brand-new installs will get free credits going forward.`)) return;
+    try {
+      const res = await api('/admin/skip-unclaimed', { method: 'POST' });
+      toast(`${res.data.skipped} installations marked as handled`, 'success');
+      loadUnclaimedPreview();
+    } catch (err) { toast(err.message, 'error'); }
   }
 
   async function saveSetting(key, value) {
