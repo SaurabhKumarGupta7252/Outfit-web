@@ -13,6 +13,7 @@ import { presentWallet, ensureUserWallet } from '../wallet/wallet.service.js';
 import { parseBulkUpload } from './admin.upload.js';
 import { adminBannersRouter } from '../banners/banners.routes.js';
 import * as purchases from '../purchases/purchases.service.js';
+import { adminReportsRouter } from '../reports/reports.routes.js';
 import { bulkUploadTemplates, getCategoryTree, getTemplatesForCategory, uploadTemplatesToCategory } from './admin.service.js';
 import { fetchImageBytes, storeBuffer } from '../images/images.service.js';
 import { hashPassword } from '../../security/password.js';
@@ -106,6 +107,9 @@ adminRouter.post('/purchases/:id/revoke', validate({
 
 // ─── Home banners (four slots on the app's home screen) ──────────────────────
 adminRouter.use('/home-banners', adminBannersRouter);
+
+// ─── Reports on generated looks ──────────────────────────────────────────────
+adminRouter.use('/reports', adminReportsRouter);
 
 // ─── Categories ──────────────────────────────────────────────────────────────
 
