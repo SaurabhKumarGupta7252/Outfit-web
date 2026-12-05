@@ -37,6 +37,7 @@ const templateFields = {
   garmentImagePath: z.string().trim().min(1).max(2048).nullable().optional(),
   garmentType: z.enum(garmentTypes).optional(),
   isFeatured: z.boolean().optional(),
+  isPremium: z.boolean().optional(),
   isActive: z.boolean().optional(),
   displayOrder: z.number().int().min(0).max(100000).optional(),
 };
@@ -45,7 +46,7 @@ const columns = {
   name: 'name', slug: 'slug', description: 'description', imageUrl: 'image_url',
   displayOrder: 'display_order', isActive: 'is_active', categoryId: 'category_id',
   previewImageUrl: 'preview_image_url', garmentImagePath: 'garment_image_path',
-  garmentType: 'garment_type', isFeatured: 'is_featured', parentId: 'parent_id',
+  garmentType: 'garment_type', isFeatured: 'is_featured', isPremium: 'is_premium', parentId: 'parent_id',
 };
 
 function assignments(body) {
@@ -129,6 +130,22 @@ adminRouter.delete('/categories/:id/purge', validate({ params: idParams }), asyn
   });
 
   ok(res, { purged: true, ...result });
+});
+
+// Marks every visible template in a category (and its subcategories) premium or not.
+adminRouter.patch('/categories/:id/premium', validate({
+  params: idParams,
+  body: z.object({ isPremium: z.boolean() }).strict(),
+}), async (req, res) => {
+  const { id } = req.valid.params;
+  const { rows: [cat] } = await query('SELECT id FROM categories WHERE id = $1', [id]);
+  if (!cat) throw notFound('Category not found.');
+  const { rowCount } = await query(
+    `UPDATE templates SET is_premium = $2, updated_at = now()
+      WHERE is_active AND (category_id = $1 OR category_id IN (SELECT id FROM categories WHERE parent_id = $1))`,
+    [id, req.valid.body.isPremium],
+  );
+  ok(res, { updated: rowCount, isPremium: req.valid.body.isPremium });
 });
 
 // Upload icon image for a category

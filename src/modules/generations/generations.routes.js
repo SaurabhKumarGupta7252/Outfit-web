@@ -7,9 +7,16 @@ import { AppError } from '../../utils/errors.js';
 import { offsetOf, pageMeta, paginationQuery } from '../../utils/pagination.js';
 import { ok } from '../../utils/respond.js';
 import * as generations from './generations.service.js';
+import { generationGarmentTypes } from './garment-type.js';
 
 const idParams = z.object({ id: z.string().uuid() });
-const createBody = z.object({ templateId: z.string().uuid(), imageId: z.coerce.number().int().positive() });
+// garmentType is the app's fit zone: which part of the person the outfit replaces.
+// "auto" (or leaving it out) uses the template's own garment type.
+const createBody = z.object({
+  templateId: z.string().uuid(),
+  imageId: z.coerce.number().int().positive(),
+  garmentType: z.enum(generationGarmentTypes).optional(),
+});
 const listQuery = z.object({
   ...paginationQuery,
   status: z.enum(['PENDING', 'RESERVED', 'SUBMITTED', 'PROCESSING', 'COMPLETED', 'FAILED', 'REFUNDED']).optional(),

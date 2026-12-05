@@ -264,6 +264,12 @@
     .tcard .foot { display: flex; gap: 6px; padding: 10px 12px 12px; }
     .tcard .foot .btn { flex: 1; }
     .tcard .foot .btn-icon { flex: none; --h: 28px; }
+    .pill-premium { background: var(--gold-leaf); color: var(--deep); box-shadow: 0 2px 8px rgba(35,26,21,.25); }
+    .pill-premium::before { display: none; }
+    .pill-premium .ic { width: 12px; height: 12px; stroke-width: 2.2; }
+    .thumb .tag-r { position: absolute; top: 10px; right: 10px; z-index: 1; }
+    .btn-premium-on { background: var(--gold-soft); border-color: var(--gold); color: var(--gold-ink); }
+    .btn-premium-on:hover:not(:disabled) { background: #EFDFBF; }
 
     /* ── Upload ────────────────────────────────────────────────────────── */
     .dropzone {
@@ -528,6 +534,7 @@
   <symbol id="i-banner" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="11" rx="2.5"/><path d="M6 13l3.5-3.5 3 3L15 10l3 3"/><path d="M9 19.5h.01M12 19.5h.01M15 19.5h.01"/></symbol>
   <symbol id="i-up" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></symbol>
   <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-crown" viewBox="0 0 24 24"><path d="M3.5 8.5 7.5 12 12 5l4.5 7 4-3.5-1.8 9.5H5.3z"/><path d="M5.5 21h13"/></symbol>
   <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.8-3.5M4 4v4h4M4 13a8 8 0 0 0 14.8 3.5M20 20v-4h-4"/></symbol>
 </svg>
 
@@ -1351,6 +1358,7 @@
         actions: `
           <button class="btn btn-secondary" onclick="openEditCategoryModal(${js(id)})">${ic('edit')}Edit</button>
           <button class="btn btn-secondary" onclick="openSubcategoryModal(${js(id)})">${ic('plus')}Subcategory</button>
+          <button class="btn btn-secondary" onclick="openCategoryPremiumModal(${js(id)}, ${js(name)})">${ic('crown')}Premium</button>
           <button class="btn btn-primary" onclick="$('parentFolderInput').click()">${ic('folder-up')}Upload folders</button>
           <input type="file" id="parentFolderInput" webkitdirectory directory multiple hidden onchange="handleCatFolderUpload(this)">`,
       })}
@@ -1393,6 +1401,7 @@
         sub: '<span id="catSub">Loading templates…</span>',
         actions: `
           <button class="btn btn-secondary" onclick="openEditCategoryModal(${js(id)})">${ic('edit')}Edit</button>
+          <button class="btn btn-secondary" onclick="openCategoryPremiumModal(${js(id)}, ${js(name)})">${ic('crown')}Premium</button>
           <button class="btn btn-secondary" onclick="$('catFolderInput').click()">${ic('folder-up')}Upload folder</button>
           <input type="file" id="catFolderInput" webkitdirectory directory multiple hidden onchange="handleCatFolderUpload(this)">
           <button class="btn btn-primary" onclick="$('catFileInput').click()">${ic('upload')}Upload images</button>
@@ -1420,6 +1429,7 @@
           <article class="tcard ${t.is_active ? '' : 'off'}">
             <div class="thumb">
               ${t.is_active ? '' : '<span class="tag pill pill-ink plain">Hidden</span>'}
+              ${t.is_premium ? `<span class="tag-r pill pill-premium">${ic('crown')}Premium</span>` : ''}
               <img id="img-${esc(t.id)}" alt="${esc(t.name)}" loading="lazy">
             </div>
             <div class="body">
@@ -1428,6 +1438,7 @@
             </div>
             <div class="foot">
               <button class="btn btn-secondary btn-xs" onclick="toggleTemplate(${js(t.id)}, ${!t.is_active}, this)">${ic(t.is_active ? 'eye-off' : 'eye')}${t.is_active ? 'Hide' : 'Show'}</button>
+              <button class="btn btn-icon btn-xs ${t.is_premium ? 'btn-premium-on' : 'btn-secondary'}" title="${t.is_premium ? 'Remove the Premium tag' : 'Mark as Premium'}" aria-pressed="${t.is_premium ? 'true' : 'false'}" aria-label="${t.is_premium ? 'Remove Premium from' : 'Mark Premium:'} ${esc(t.name)}" onclick="toggleTemplatePremium(${js(t.id)}, ${!t.is_premium}, this)">${ic('crown')}</button>
               <button class="btn btn-danger-soft btn-icon" title="Remove template" aria-label="Remove ${esc(t.name)}" onclick="deleteTemplate(${js(t.id)}, ${js(t.name)})">${ic('trash')}</button>
             </div>
           </article>
@@ -1642,6 +1653,43 @@
       loadCategories();
       if (currentCatId) showCategory(currentCatId, currentCatName, currentPage);
     } catch (err) { toast(err.message, 'error'); }
+  }
+
+  async function toggleTemplatePremium(id, premium, btn) {
+    await busy(btn, async () => {
+      try {
+        await api('/admin/templates/' + id, { method: 'PATCH', body: JSON.stringify({ isPremium: premium }) });
+        toast(premium ? 'Marked as Premium' : 'Premium tag removed');
+        if (currentCatId) showCategory(currentCatId, currentCatName, currentPage);
+      } catch (err) { toast(err.message, 'error'); }
+    });
+  }
+
+  function openCategoryPremiumModal(id, name) {
+    const cat = findCategoryInCache(id);
+    const scope = cat && !cat.parent_id ? `every visible template in <strong>${esc(name)}</strong> and its subcategories` : `every visible template in <strong>${esc(name)}</strong>`;
+    openModal(`
+      ${modalHead('Premium tag', esc(name), 'crown', 'gold')}
+      <div class="modal-body">
+        <p class="modal-text">Change ${scope} at once. The app shows a gold <strong>Premium</strong> tag on these looks. It doesn’t change what a generation costs.</p>
+        <p class="hint" style="margin:0">To change a single look, use the crown button on its card.</p>
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn-secondary" onclick="setCategoryPremium(${js(id)}, false, this)">Remove from all</button>
+        <button class="btn btn-primary" onclick="setCategoryPremium(${js(id)}, true, this)">${ic('crown')}Mark all Premium</button>
+      </div>
+    `, { size: 'sm' });
+  }
+
+  async function setCategoryPremium(id, premium, btn) {
+    await busy(btn, async () => {
+      try {
+        const res = await api('/admin/categories/' + id + '/premium', { method: 'PATCH', body: JSON.stringify({ isPremium: premium }) });
+        closeModal();
+        toast(premium ? `${plural(res.data.updated, 'template')} marked Premium` : `Premium removed from ${plural(res.data.updated, 'template')}`);
+        if (currentCatId && findCategoryInCache(currentCatId)?.parent_id) showCategory(currentCatId, currentCatName, currentPage);
+      } catch (err) { toast(err.message, 'error'); }
+    });
   }
 
   // ─── Bulk Upload ────────────────────────────────────────────────────────────

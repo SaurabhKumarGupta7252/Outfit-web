@@ -261,9 +261,20 @@ Reserves 2 credits and starts the job. `Idempotency-Key` is required (16 to 128 
 curl -X POST $BASE/generations -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -H 'Idempotency-Key: test-generation-0001' -d '{
   "templateId": "TEMPLATE_ID",
-  "imageId": 1
+  "imageId": 1,
+  "garmentType": "upper_body"
 }'
 ```
+`garmentType` is optional and is the part of the person the outfit replaces. It is sent to Magic Hour as `garment_type`:
+
+| `garmentType` | Sent to Magic Hour |
+| --- | --- |
+| `auto` or left out | the template's own garment type (`entire_outfit` if it has none) |
+| `entire_outfit` | `entire_outfit` (full body) |
+| `upper_body` | `upper_body` (shirts, jackets) |
+| `lower_body` | `lower_body` (pants, skirts) |
+
+Magic Hour has no automatic mode, so `auto` uses the type set on the template. A retry keeps the original choice.
 
 ### List, details, status
 
@@ -326,6 +337,12 @@ curl -X PATCH $BASE/admin/templates/TEMPLATE_ID -H "Authorization: Bearer $ADMIN
 
 curl -X DELETE $BASE/admin/templates/TEMPLATE_ID -H "Authorization: Bearer $ADMIN_TOKEN"   # deactivates, does not erase
 ```
+```sh
+curl -X PATCH $BASE/admin/templates/TEMPLATE_ID -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" -d '{"isPremium":true}'
+curl -X PATCH $BASE/admin/categories/CATEGORY_ID/premium -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" -d '{"isPremium":true}'   # every visible template in the category and its subcategories
+```
+Templates carry `isPremium` (default `false`). It is a display tag for the app and does not change the generation cost.
+
 `categoryId` and `name` are required on create. A template can be generated only when `garmentImagePath` is an `https` image URL.
 
 ### Wallets and generations

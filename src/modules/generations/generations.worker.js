@@ -2,6 +2,7 @@ import { query } from '../../db/index.js';
 import { config } from '../../config/env.js';
 import { logger } from '../../logger.js';
 import * as magicHour from '../../services/magic-hour.js';
+import { providerGarmentType } from './garment-type.js';
 import { getSetting } from '../../services/settings.js';
 import { destroyStored, fetchImageBytes, saveImage, sniffImageType } from '../images/images.service.js';
 
@@ -63,7 +64,8 @@ async function submit(id) {
     const { rows: [template] } = await query('SELECT garment_image_path, garment_type FROM templates WHERE id = $1', [generation.template_id]);
     const { rows: [image] } = await query('SELECT * FROM images WHERE id = $1 AND deleted_at IS NULL', [generation.uploaded_image_id]);
     if (!template?.garment_image_path || !image) throw new Error('Template or photo is no longer available.');
-    garmentType = template.garment_type;
+    // The user's fit zone wins; auto (NULL) falls back to the template's garment type.
+    garmentType = providerGarmentType(generation.garment_type, template.garment_type);
 
     const [person, garment] = await Promise.all([fetchImageBytes(image), fetchGarment(template.garment_image_path)]);
     [personPath, garmentPath] = await Promise.all([
