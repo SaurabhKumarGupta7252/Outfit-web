@@ -221,6 +221,17 @@ curl $BASE/store/products     # the five credit packs (product IDs and credits; 
 curl $BASE/store/config       # generation cost, free credits, whether purchases are enabled
 ```
 
+### Purchases: `POST /store/purchases` (user)
+After Google Play reports a purchase, the app sends it here. The server checks the token with Google and adds the plan's credits once.
+```sh
+curl -X POST $BASE/store/purchases -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"productId":"credits_100","purchaseToken":"TOKEN_FROM_GOOGLE_PLAY","orderId":"GPA.1234-..."}'
+```
+Returns `200` with `purchase.status` `credited` (credits added; complete the purchase), `failed` (not paid; do not complete) or `revoked`, or `202` with `pending` (payment not confirmed yet; send again later). Also returns the wallet. Repeating the call is safe. `GET /store/purchases` lists the user's purchases. See `docs/google-play-billing.md`.
+
+### Admin: plans and purchases
+`GET/POST /admin/credit-packs`, `PATCH/DELETE /admin/credit-packs/:id` (fields `productId`, `name`, `credits`, `badge`, `description`, `isActive`, `displayOrder`; plans with sales can only be switched off). `GET /admin/purchases?status=&search=`, `POST /admin/purchases/:id/recheck`, `POST /admin/purchases/:id/revoke`, `POST /admin/purchases/sync-refunds`.
+
 ## Profile (user)
 
 ```sh

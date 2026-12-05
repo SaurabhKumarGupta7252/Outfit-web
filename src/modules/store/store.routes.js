@@ -1,25 +1,46 @@
 import { Router } from 'express';
-import { query } from '../../db/index.js';
 import { config } from '../../config/env.js';
 import { getSetting } from '../../services/settings.js';
 import { ok } from '../../utils/respond.js';
+import { requireUser } from '../../middleware/require-auth.js';
+import { validate } from '../../middleware/validate.js';
+import { offsetOf, pageMeta, paginationQuery } from '../../utils/pagination.js';
+import { z } from 'zod';
+import { listActivePacks, listMyPurchases, verifyPurchase, verifyBody } from '../purchases/purchases.service.js';
 
 const storeRouter = Router();
 
 // Prices are intentionally absent: the app reads localized prices from Google Play Billing
 // using these product IDs. The credit amount for a product always comes from this table.
+// The plans (credit packs) the admin has switched on, in display order. The app asks
+// Google Play for the localized price of each productId.
 storeRouter.get('/products', async (_req, res) => {
-  const { rows } = await query(
-    'SELECT product_id, package_name, credits, display_order FROM credit_packages WHERE is_active ORDER BY display_order',
-  );
+  const packs = await listActivePacks();
   ok(res, {
-    products: rows.map((row) => ({
-      productId: row.product_id,
-      name: row.package_name,
-      credits: row.credits,
-      displayOrder: row.display_order,
+    products: packs.map((p) => ({
+      productId: p.productId,
+      name: p.name,
+      credits: p.credits,
+      badge: p.badge,
+      description: p.description,
+      displayOrder: p.displayOrder,
     })),
   });
+});
+
+// After Google Play reports a purchase, the app sends it here. Credits are added once;
+// the app completes (consumes) the purchase only when status is "credited".
+storeRouter.post('/purchases', requireUser, validate({ body: verifyBody }), async (req, res) => {
+  const result = await verifyPurchase(req.auth.userId, req.valid.body);
+  // 202 while Google still waits for payment; otherwise 200 with status credited, failed or revoked.
+  const status = result.purchase.status === 'pending' ? 202 : 200;
+  ok(res, result, { status });
+});
+
+storeRouter.get('/purchases', requireUser, validate({ query: z.object(paginationQuery) }), async (req, res) => {
+  const page = req.valid.query;
+  const result = await listMyPurchases(req.auth.userId, page.limit, offsetOf(page));
+  ok(res, { purchases: result.purchases }, { meta: pageMeta(page, result.total) });
 });
 
 storeRouter.get('/config', async (_req, res) => {
