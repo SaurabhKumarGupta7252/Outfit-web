@@ -11,6 +11,7 @@ import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
 import { globalLimiter } from './middleware/rate-limit.js';
 import adminRouter from './modules/admin/admin.routes.js';
 import authRouter from './modules/auth/auth.routes.js';
+import { homeRouter } from './modules/banners/banners.routes.js';
 import categoriesRouter from './modules/categories/categories.routes.js';
 import devicesRouter from './modules/devices/devices.routes.js';
 import generationsRouter from './modules/generations/generations.routes.js';
@@ -56,12 +57,19 @@ export function createApp() {
     }
   });
 
+  // Shared web theme (stylesheet + brand mark) used by every page under public/.
+  app.use('/assets', express.static(path.join(__dirname, '..', 'public', 'assets'), { maxAge: '1h' }));
+
   // Serve admin web panel static files
   app.use('/admin', express.static(path.join(__dirname, '..', 'public', 'admin')));
 
   // Public privacy policy page (used for the Google Play listing).
   app.use('/privacy', express.static(path.join(__dirname, '..', 'public', 'privacy')));
   app.get('/privacy-policy', (_req, res) => res.redirect(301, '/privacy/'));
+
+  // Public terms and conditions (linked from the app and the Google Play listing).
+  app.use('/terms', express.static(path.join(__dirname, '..', 'public', 'terms')));
+  app.get(['/terms-and-conditions', '/terms-of-service'], (_req, res) => res.redirect(301, '/terms/'));
 
   // Public account deletion guide (used for the Google Play listing).
   app.use('/delete-account', express.static(path.join(__dirname, '..', 'public', 'delete-account')));
@@ -78,6 +86,7 @@ export function createApp() {
   api.use('/categories', categoriesRouter);
   api.use('/templates', templatesRouter);
   api.use('/template-images', templateImagesRouter);
+  api.use('/home', homeRouter);
   api.use('/store', storeRouter);
   api.use('/profile', profileRouter);
   api.use('/images', imagesRouter);

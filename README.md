@@ -60,6 +60,7 @@ Send `Authorization: Bearer <accessToken>`. Access tokens last 15 minutes. Regis
 | `GET /wallet`, `/wallet/transactions`, `/wallet/usage`, `/wallet/eligibility`, `POST /wallet/claim-free` | any | Balance and ledger |
 | `GET /categories`, `/categories/:id`, `/categories/:id/templates` | public | Catalog |
 | `GET /templates`, `/templates/:id` | public | Catalog (`categoryId`, `featured`, `garmentType`, `search`, `page`, `limit`) |
+| `GET /home/banners`, `GET /home/banners/:slot/image` | public | Live home-screen banners (up to 4, in slot order) and their artwork |
 | `GET /store/products`, `/store/config` | public | Credit packs and payment configuration |
 | `GET /profile`, `PATCH /profile`, `GET /profile/stats` | user | Profile |
 | `POST/PATCH /admin/categories`, `GET/POST/PATCH/DELETE /admin/templates`, `GET /admin/wallets` | admin | Management |
@@ -67,6 +68,7 @@ Send `Authorization: Bearer <accessToken>`. Access tokens last 15 minutes. Regis
 | `POST /images/upload`, `GET /images`, `GET /images/:id`, `GET /images/:id/content`, `DELETE /images/:id` | any | Photo upload (form field `image`, JPEG/PNG/WebP, max 10 MB) and owner-only access |
 | `POST /generations`, `GET /generations`, `GET /generations/:id`, `GET /generations/:id/status`, `POST /generations/:id/retry` | any | Outfit generation. `POST` needs an `Idempotency-Key` header |
 | `GET /admin/generations` | admin | All generations with provider details |
+| `GET /admin/home-banners`, `PUT /admin/home-banners/:slot`, `POST /admin/home-banners/:slot/image`, `POST /admin/home-banners/:slot/move`, `DELETE /admin/home-banners/:slot` | admin | Manage the four home banners (also in the web panel under **Home banners**) |
 
 ## Credit rules implemented so far
 

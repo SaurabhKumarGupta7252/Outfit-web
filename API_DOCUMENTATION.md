@@ -198,6 +198,22 @@ curl $BASE/templates/TEMPLATE_ID
 ```
 All filters are optional. `garmentType` is `upper_body`, `lower_body` or `entire_outfit`.
 
+## Home banners (public)
+
+```sh
+curl $BASE/home/banners                  # live banners, slot 1 first
+curl -o banner.jpg "$BASE/home/banners/1/image?v=1796400000000"   # use imageUrl from the list as-is
+```
+Response:
+```json
+{ "success": true, "data": { "banners": [
+  { "slot": 1, "title": "The festive edit", "subtitle": "40 new sarees", "ctaLabel": "Try it on",
+    "action": { "type": "category", "value": "CATEGORY_ID" },
+    "imageUrl": "/api/v1/home/banners/1/image?v=1796400000000", "imageWidth": 1200, "imageHeight": 675,
+    "updatedAt": "2026-12-04T10:00:00.000Z" } ] } }
+```
+There are four slots. A slot is only returned when it is switched on and has an image, so the list has 0–4 items. `title`, `subtitle` and `ctaLabel` may be `null`. `action.type` is `none` (value `null`), `category` or `template` (value is that id), or `url` (an `https` link). The `v` query parameter changes whenever the image is replaced, so the image can be cached. The list may be cached for 60 seconds.
+
 ## Store (public)
 
 ```sh
@@ -318,6 +334,19 @@ curl -X DELETE $BASE/admin/templates/TEMPLATE_ID -H "Authorization: Bearer $ADMI
 curl "$BASE/admin/wallets?page=1&limit=20" -H "Authorization: Bearer $ADMIN_TOKEN"
 curl "$BASE/admin/generations?page=1&limit=20&status=REFUNDED" -H "Authorization: Bearer $ADMIN_TOKEN"   # status optional; shows error details
 ```
+
+### Home banners
+
+```sh
+curl $BASE/admin/home-banners -H "Authorization: Bearer $ADMIN_TOKEN"   # all 4 slots, including off and empty ones
+curl -X POST $BASE/admin/home-banners/1/image -H "Authorization: Bearer $ADMIN_TOKEN" -F "images=@banner.jpg"
+curl -X PUT $BASE/admin/home-banners/1 -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+  -d '{"title":"The festive edit","subtitle":"40 new sarees","ctaLabel":"Try it on","actionType":"category","actionValue":"CATEGORY_ID","isActive":true}'
+curl -X POST $BASE/admin/home-banners/3/move -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" -d '{"to":1}'   # swaps slots 3 and 1
+curl -X DELETE $BASE/admin/home-banners/2 -H "Authorization: Bearer $ADMIN_TOKEN"   # empties the slot and deletes its image
+curl $BASE/admin/home-banners/1/image -H "Authorization: Bearer $ADMIN_TOKEN"   # preview, works while the slot is off
+```
+Every `PUT` field is optional. A banner can be switched on (`isActive: true`) only after it has an image. Category and template actions must point at a visible category or template. Images are JPEG, PNG or WebP up to 10 MB, stored privately in Cloudinary; uploading a new one deletes the old one.
 
 ## Common error codes
 
