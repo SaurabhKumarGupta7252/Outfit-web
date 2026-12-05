@@ -11,6 +11,7 @@ import { garmentTypes } from '../templates/templates.routes.js';
 import { presentTemplate } from '../templates/templates.service.js';
 import { presentWallet, ensureUserWallet } from '../wallet/wallet.service.js';
 import { parseBulkUpload } from './admin.upload.js';
+import { adminBannersRouter } from '../banners/banners.routes.js';
 import { bulkUploadTemplates, getCategoryTree, getTemplatesForCategory, uploadTemplatesToCategory } from './admin.service.js';
 import { fetchImageBytes, storeBuffer } from '../images/images.service.js';
 import { hashPassword } from '../../security/password.js';
@@ -65,6 +66,9 @@ async function run(statement, params) {
 
 const adminRouter = Router();
 adminRouter.use(requireAdmin);
+
+// ─── Home banners (four slots on the app's home screen) ──────────────────────
+adminRouter.use('/home-banners', adminBannersRouter);
 
 // ─── Categories ──────────────────────────────────────────────────────────────
 

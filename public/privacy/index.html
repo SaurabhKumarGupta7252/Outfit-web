@@ -5,45 +5,32 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Privacy Policy - Outfit AI</title>
 <meta name="description" content="How Outfit AI collects, uses and protects your information.">
-<style>
-  :root { color-scheme: dark; }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: #0D0E13; color: #F4F4F6; font: 16px/1.7 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
-  .wrap { max-width: 760px; margin: 0 auto; padding: 40px 20px 72px; }
-  header { margin-bottom: 28px; padding-bottom: 24px; border-bottom: 1px solid #2C3040; }
-  .brand { display: inline-block; font-weight: 800; letter-spacing: .2px; color: #FF7A59; margin-bottom: 10px; }
-  h1 { font-size: 34px; line-height: 1.2; margin: 0 0 8px; }
-  .meta { color: #9A9DAB; font-size: 14px; margin: 0; }
-  h2 { font-size: 21px; margin: 38px 0 10px; }
-  h3 { font-size: 17px; margin: 22px 0 6px; }
-  p, li { color: #D7D8DF; }
-  ul { padding-left: 22px; }
-  li { margin: 6px 0; }
-  a { color: #FFB86B; }
-  .card { background: #171922; border: 1px solid #2C3040; border-radius: 14px; padding: 16px 20px; margin: 18px 0; }
-  .card p { margin: 6px 0; }
-  table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 15px; }
-  th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid #2C3040; }
-  th { color: #9A9DAB; font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .4px; }
-  footer { margin-top: 44px; padding-top: 20px; border-top: 1px solid #2C3040; color: #9A9DAB; font-size: 14px; }
-  @media (max-width: 560px) { h1 { font-size: 28px; } th:nth-child(3), td:nth-child(3) { display: none; } }
-</style>
+<meta name="theme-color" content="#231A15">
+<link rel="icon" href="/assets/mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/theme.css">
+<script src="/assets/in-app.js"></script>
 </head>
-<body>
-<div class="wrap">
-  <header>
-    <span class="brand">Outfit AI</span>
+<body id="top">
+<header class="doc-top">
+  <div class="doc-top-inner">
+    <a class="brand" href="/privacy/"><img class="brand-mark" src="/assets/mark.svg" alt=""><span class="brand-name">Outfit AI</span></a>
     <h1>Privacy Policy</h1>
-    <p class="meta">Last updated: 29 November 2026</p>
-  </header>
+    <p class="lede">Last updated: 29 November 2026</p>
+  </div>
+</header>
+
+<main class="doc">
+  <article class="doc-sheet">
 
   <p>Outfit AI ("we", "us", "our") is an Android app that lets you see how an outfit looks on your own photo using AI. This policy explains what information we collect, how we use it, who we share it with, and the choices you have. By using the app you agree to the practices described here.</p>
 
-  <div class="card">
+  <nav aria-label="Contents"><ul class="toc"><li><a href="#information-we-collect">Information we collect</a></li><li><a href="#how-we-use-your-information">How we use your information</a></li><li><a href="#ai-image-processing">AI image processing</a></li><li><a href="#who-we-share-information-with">Who we share information with</a></li><li><a href="#where-your-information-is-stored">Where your information is stored</a></li><li><a href="#how-long-we-keep-it">How long we keep it</a></li><li><a href="#your-choices-and-rights">Your choices and rights</a></li><li><a href="#security">Security</a></li><li><a href="#children">Children</a></li><li><a href="#changes-to-this-policy">Changes to this policy</a></li><li><a href="#contact-us">Contact us</a></li></ul></nav>
+
+  <div class="callout callout-accent">
     <p><strong>In short:</strong> we collect only what we need to run the app. Your photos are used to create the outfit images you ask for, are stored privately, and are never sold or used for advertising. You can ask us to delete your data at any time.</p>
   </div>
 
-  <h2>1. Information we collect</h2>
+  <h2 id="information-we-collect"><span class="num">01</span>Information we collect</h2>
 
   <h3>Information you give us</h3>
   <ul>
@@ -67,7 +54,7 @@
     <li><strong>IP address</strong> - used to keep the service secure. We store it only in hashed form for abuse checks, although our hosting provider's server logs may briefly contain it.</li>
   </ul>
 
-  <h2>2. How we use your information</h2>
+  <h2 id="how-we-use-your-information"><span class="num">02</span>How we use your information</h2>
   <ul>
     <li>To create the outfit images you request and show them to you.</li>
     <li>To run your account, wallet, credits and purchases, and to restore them if you sign in again.</li>
@@ -78,13 +65,13 @@
   </ul>
   <p>We do not sell your personal information, we do not show third-party ads, and we do not use your photos to train AI models.</p>
 
-  <h2>3. AI image processing</h2>
+  <h2 id="ai-image-processing"><span class="num">03</span>AI image processing</h2>
   <p>To create an outfit image, we send your uploaded photo and the garment image of the outfit you chose to our AI provider, <strong>Magic Hour</strong>, which processes them and returns the result. Magic Hour handles that data under its own terms and privacy policy. We store the result in our private storage so you can view and save it.</p>
   <p>Please upload only photos of yourself, or of people who have clearly agreed. Do not upload photos of children, or anything unlawful, explicit or harmful. Generated images are made by AI and may not be accurate.</p>
 
-  <h2>4. Who we share information with</h2>
+  <h2 id="who-we-share-information-with"><span class="num">04</span>Who we share information with</h2>
   <p>We share information only with service providers that help us run the app, and only as needed:</p>
-  <table>
+  <div class="doc-table-wrap"><table>
     <thead><tr><th>Provider</th><th>What for</th><th>Data involved</th></tr></thead>
     <tbody>
       <tr><td>Magic Hour</td><td>AI outfit generation</td><td>Your uploaded photo, the chosen garment image</td></tr>
@@ -92,13 +79,13 @@
       <tr><td>Google (Firebase, Google Sign-In, Google Play)</td><td>Notifications, sign-in, app updates, purchases</td><td>Notification token, device ID, Google account details, purchase records</td></tr>
       <tr><td>Hosting and database providers</td><td>Running our servers and storing account data</td><td>Account, wallet, credit and request data</td></tr>
     </tbody>
-  </table>
+  </table></div>
   <p>We may also disclose information if the law requires it, to protect the rights, safety or property of our users or us, or as part of a merger or sale of the business.</p>
 
-  <h2>5. Where your information is stored</h2>
+  <h2 id="where-your-information-is-stored"><span class="num">05</span>Where your information is stored</h2>
   <p>Our providers operate in several countries, so your information may be processed outside the country where you live. We use providers that apply appropriate safeguards, and we take steps to protect your information wherever it is processed.</p>
 
-  <h2>6. How long we keep it</h2>
+  <h2 id="how-long-we-keep-it"><span class="num">06</span>How long we keep it</h2>
   <ul>
     <li><strong>Photos and generated images</strong> - kept until you delete them or ask us to delete your account.</li>
     <li><strong>Account and wallet data</strong> - kept while your account exists.</li>
@@ -106,7 +93,7 @@
     <li><strong>Security and abuse-prevention data</strong> - kept only as long as needed for that purpose.</li>
   </ul>
 
-  <h2>7. Your choices and rights</h2>
+  <h2 id="your-choices-and-rights"><span class="num">07</span>Your choices and rights</h2>
   <ul>
     <li><strong>Delete photos and looks</strong> - you can remove images you uploaded or created.</li>
     <li><strong>Delete your account and data</strong> - email us from the address on your account and we will delete your account and the data linked to it, normally within 30 days.</li>
@@ -116,22 +103,29 @@
   </ul>
   <p>Depending on where you live, you may have further rights under laws such as the EU/UK GDPR, India's Digital Personal Data Protection Act, or California privacy law, including the right to object to or restrict certain processing and to complain to your local data protection authority. To use any right, email us at the address below.</p>
 
-  <h2>8. Security</h2>
+  <h2 id="security"><span class="num">08</span>Security</h2>
   <p>We protect your information with encrypted connections (HTTPS), private image storage that has no public links, hashed passwords, and access controls on our systems. No method of storage or transfer is completely secure, so we cannot guarantee absolute security.</p>
 
-  <h2>9. Children</h2>
+  <h2 id="children"><span class="num">09</span>Children</h2>
   <p>Outfit AI is intended for people aged 18 and over. We do not knowingly collect information from children under 13 (or under the age required by local law). If you believe a child has given us information, email us and we will delete it.</p>
 
-  <h2>10. Changes to this policy</h2>
+  <h2 id="changes-to-this-policy"><span class="num">10</span>Changes to this policy</h2>
   <p>We may update this policy from time to time. When we do, we will change the "Last updated" date above, and for significant changes we will tell you in the app. Continuing to use the app after a change means you accept the updated policy.</p>
 
-  <h2>11. Contact us</h2>
-  <div class="card">
-    <p>Questions, privacy requests, or want your data deleted?</p>
-    <p>Email: <a href="mailto:galaxytaba9.8979@gmail.com">galaxytaba9.8979@gmail.com</a></p>
+  <h2 id="contact-us"><span class="num">11</span>Contact us</h2>
+  <div class="callout contact">
+    <div>
+      <p style="margin:0 0 4px">Questions, privacy requests, or want your data deleted?</p>
+      <div class="addr">Email: <a href="mailto:galaxytaba9.8979@gmail.com">galaxytaba9.8979@gmail.com</a></div>
+    </div>
+    <a class="btn btn-primary" href="mailto:galaxytaba9.8979@gmail.com">Email us</a>
   </div>
+  </article>
+</main>
 
-  <footer>&copy; 2026 Outfit AI. All rights reserved.</footer>
-</div>
+<footer class="doc-foot">
+  <span>&copy; 2026 Outfit AI. All rights reserved.</span>
+  <nav><a href="/delete-account/">Delete your account</a><a href="#top">Back to top</a></nav>
+</footer>
 </body>
 </html>
