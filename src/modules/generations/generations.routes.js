@@ -8,6 +8,7 @@ import { offsetOf, pageMeta, paginationQuery } from '../../utils/pagination.js';
 import { ok } from '../../utils/respond.js';
 import * as generations from './generations.service.js';
 import { generationGarmentTypes } from './garment-type.js';
+import { mountGenerationReportRoutes } from '../reports/reports.routes.js';
 
 const idParams = z.object({ id: z.string().uuid() });
 // garmentType is the app's fit zone: which part of the person the outfit replaces.
@@ -65,5 +66,8 @@ generationsRouter.post('/:id/retry', generationLimiter, validate({ params: idPar
   const result = await generations.retryGeneration(req.auth, req.valid.params.id, idempotencyKey(req));
   ok(res, { generation: result.generation }, { status: result.created ? 202 : 200 });
 });
+
+// Reports on a look: POST /generations/:id/reports, GET /generations/:id/report.
+mountGenerationReportRoutes(generationsRouter);
 
 export default generationsRouter;

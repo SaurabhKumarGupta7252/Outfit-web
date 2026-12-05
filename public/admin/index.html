@@ -474,6 +474,55 @@
     @media (max-width: 760px) { .bslot-body { grid-template-columns: 1fr; } }
 
     /* ── Responsive ────────────────────────────────────────────────────── */
+    /* ── Reports ───────────────────────────────────────────────────────── */
+    .nav-badge { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 99px; display: inline-grid; place-items: center; background: var(--gold); color: var(--deep); font-size: 11px; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .nav-badge[hidden] { display: none; }
+    .rlist { display: flex; flex-direction: column; }
+    .rrow { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 16px; align-items: center; width: 100%; padding: 12px 20px; border: 0; border-bottom: 1px solid var(--hair); background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; transition: background var(--fast), opacity .25s, transform .25s var(--ease); }
+    .rrow:last-child { border-bottom: 0; }
+    .rrow:hover { background: #FBF8F1; }
+    .rrow:focus-visible { outline: none; box-shadow: inset var(--focus); }
+    .rrow.leaving { opacity: 0; transform: translateX(16px); }
+    .rrow .thumb { width: 56px; border-radius: 10px; }
+    .rrow .thumb .noimg, .rep-img .noimg { position: absolute; inset: 0; display: grid; place-items: center; align-content: center; gap: 6px; color: var(--faint); font-size: 12px; }
+    .rrow .thumb .noimg { font-size: 0; gap: 0; }
+    .rrow .thumb .noimg .ic { width: 20px; height: 20px; }
+    .rrow .ttl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .rrow .ref { font: 600 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); letter-spacing: .02em; }
+    .rrow .who { margin-top: 6px; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .rrow .meta { margin-top: 3px; font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .rrow .side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; font-size: 12px; color: var(--muted); }
+    .rep-detail { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, .9fr) minmax(0, 1.2fr); gap: 16px; align-items: start; }
+    .rep-img { margin: 0; }
+    .rep-img .thumb { border-radius: 14px; border: 1px solid var(--line); }
+    .rep-img figcaption { margin-top: 8px; text-align: center; }
+    .quote { background: var(--surface-2); border-left: 3px solid var(--gold); padding: 10px 12px; border-radius: 0 10px 10px 0; font-size: 13.5px; white-space: pre-wrap; overflow-wrap: anywhere; margin-bottom: 14px; }
+    .kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 14px; margin: 0; font-size: 13px; }
+    .kv dt { color: var(--muted); }
+    .kv dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+    .rep-dupes { display: flex; gap: 8px; align-items: flex-start; margin: 14px 0 0; }
+    .rep-dupes .ic { width: 16px; height: 16px; flex: none; color: var(--gold-ink); }
+    .rep-actions { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--hair); }
+    .check-line { display: flex; gap: 12px; align-items: flex-start; padding: 11px 12px; margin-bottom: 8px; border: 1px solid var(--line-strong); border-radius: var(--r); cursor: pointer; font-size: 13.5px; font-weight: 650; }
+    .check-line input { margin: 2px 0 0; width: 16px; height: 16px; accent-color: var(--accent); flex: none; }
+    .check-line small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); margin-top: 2px; }
+    .check-line:has(input:checked:not(:disabled)) { border-color: var(--accent); background: #F1F7F3; }
+    .check-line:has(input:disabled) { opacity: .65; cursor: default; }
+    .rep-outcome { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border-radius: var(--r); background: var(--surface-2); margin-bottom: 14px; }
+    .rep-outcome > .ic { width: 20px; height: 20px; color: var(--accent); flex: none; }
+    .rep-outcome strong { display: block; font-size: 14px; }
+    .rep-outcome span { font-size: 12.5px; color: var(--muted); }
+    .attn { display: flex; align-items: center; gap: 14px; width: 100%; padding: 16px 20px; margin: -8px 0 24px; text-align: left; cursor: pointer; font: inherit; color: inherit; transition: border-color var(--fast), transform var(--fast) var(--ease); }
+    .attn:hover { transform: translateY(-1px); border-color: var(--gold); }
+    .attn .well { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--surface-2); color: var(--muted); flex: none; }
+    .attn.hot { border-color: #E3C68E; background: linear-gradient(90deg, var(--gold-soft), var(--surface) 60%); }
+    .attn.hot .well { background: var(--gold-leaf); color: var(--deep); }
+    .attn .txt { flex: 1; min-width: 0; }
+    .attn strong { display: block; font-size: 15px; }
+    .attn .txt span { font-size: 12.5px; color: var(--muted); }
+    .attn .go { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 700; color: var(--accent); }
+    .attn .go .ic { width: 16px; height: 16px; }
+    @media (max-width: 900px) { .rep-detail { grid-template-columns: 1fr 1fr; } .rep-info { grid-column: 1 / -1; } }
     @media (max-width: 1280px) { .stats, .quick { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     @media (max-width: 1200px) { .table .hide-md, .table .lbl { display: none; } }
     @media (max-width: 1080px) { .grid-2 { grid-template-columns: 1fr !important; } }
@@ -537,6 +586,7 @@
   <symbol id="i-banner" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="11" rx="2.5"/><path d="M6 13l3.5-3.5 3 3L15 10l3 3"/><path d="M9 19.5h.01M12 19.5h.01M15 19.5h.01"/></symbol>
   <symbol id="i-up" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></symbol>
   <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></symbol>
   <symbol id="i-crown" viewBox="0 0 24 24"><path d="M3.5 8.5 7.5 12 12 5l4.5 7 4-3.5-1.8 9.5H5.3z"/><path d="M5.5 21h13"/></symbol>
   <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.8-3.5M4 4v4h4M4 13a8 8 0 0 0 14.8 3.5M20 20v-4h-4"/></symbol>
 </svg>
@@ -585,6 +635,7 @@
       <nav class="nav">
         <button class="nav-item" id="navDashboard" onclick="go('dashboard')"><svg class="ic"><use href="#i-dashboard"/></svg>Dashboard</button>
         <button class="nav-item" id="navUsers" onclick="go('users')"><svg class="ic"><use href="#i-users"/></svg>Users</button>
+        <button class="nav-item" id="navReports" onclick="go('reports')"><svg class="ic"><use href="#i-flag"/></svg>Reports<span class="nav-badge" id="navReportsBadge" hidden></span></button>
         <button class="nav-item" id="navCategoriesManage" onclick="go('categories')"><svg class="ic"><use href="#i-hanger"/></svg>Categories</button>
         <button class="nav-item" id="navBanners" onclick="go('banners')"><svg class="ic"><use href="#i-banner"/></svg>Home banners</button>
         <button class="nav-item" id="navUpload" onclick="go('upload')"><svg class="ic"><use href="#i-upload"/></svg>Bulk upload</button>
@@ -873,6 +924,7 @@
     $('userEmail').title = USER_EMAIL;
     $('userAvatar').textContent = initials(USER_EMAIL);
     loadCategories().then(route);
+    refreshReportBadge();
   }
 
   // ─── Routing (hash based, so reloads keep your place) ───────────────────────
@@ -883,6 +935,7 @@
     upload: () => showBulkUpload(),
     banners: () => showBanners(),
     settings: () => showSettings(),
+    reports: () => showReports(),
   };
   function go(name) {
     closeNav();
@@ -1012,6 +1065,7 @@
     setContent(`
       ${pageHead({ eyebrow: new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }), title: greet + '.', sub: 'Here is how the atelier looks today.' })}
       <div class="stats" id="stats">${'<div class="skel skel-stat"></div>'.repeat(4)}</div>
+      <div id="repTile"></div>
       <div class="quick">
         <button onclick="openCreateUserModal()"><span class="well">${ic('users')}</span><span><strong>Add a user</strong><span>Create an account by hand</span></span></button>
         <button onclick="go('upload')"><span class="well">${ic('upload')}</span><span><strong>Upload templates</strong><span>Drop a whole folder at once</span></span></button>
@@ -1037,6 +1091,16 @@
         api('/admin/generations?limit=8'),
         api('/admin/users?limit=1').catch(() => null),
       ]);
+      refreshReportBadge().then((c) => {
+        if (!c || !$('repTile')) return;
+        $('repTile').innerHTML = `
+          <button class="card attn ${c.open ? 'hot' : ''}" onclick="go('reports')">
+            <span class="well">${ic('flag')}</span>
+            <span class="txt"><strong>${c.open ? plural(c.open, 'open report') : 'No open reports'}</strong>
+              <span>${c.open ? 'Users flagged looks that need a review.' : 'Nothing flagged right now.'}${c.in_review ? ` · ${fmt(c.in_review)} in review` : ''}</span></span>
+            <span class="go">${c.open + c.in_review ? 'Review' : 'View reports'}${ic('chev')}</span>
+          </button>`;
+      });
       if (!$('stats')) return;
 
       const parents = cats.data.categories;
@@ -1713,6 +1777,251 @@
         if (shown && (shown.id === id || shown.parent_id === id)) {
           document.querySelectorAll('#templateGrid .tcard:not(.off)').forEach((card) => paintPremium(card, premium));
         }
+      } catch (err) { toast(err.message, 'error'); }
+    });
+  }
+
+  // ─── Reports (users flag a generated look; admins review and close them) ────
+  const REPORT_STATUS = {
+    open: ['pill-amber', 'Open'], in_review: ['pill-gold', 'In review'],
+    resolved: ['pill-green', 'Resolved'], dismissed: ['pill-gray', 'Dismissed'],
+  };
+  const REPORT_REASONS = {
+    wrong_result: 'Wrong or broken result', offensive: 'Offensive or inappropriate', misleading: 'Misleading or deceptive',
+    privacy: 'Privacy concern', copyright: 'Copyright violation', other: 'Other',
+  };
+  const SERIOUS_REASONS = ['offensive', 'privacy', 'copyright'];
+  const RESOLUTIONS = {
+    image_hidden: 'Image hidden from the user', credits_refunded: 'Credits refunded',
+    hidden_and_refunded: 'Image hidden and credits refunded', no_action: 'No action taken',
+  };
+  const reportPill = (s) => { const [cls, label] = REPORT_STATUS[s] || ['pill-gray', s]; return `<span class="pill ${cls}">${esc(label)}</span>`; };
+  const reasonPill = (r) => `<span class="pill plain ${SERIOUS_REASONS.includes(r) ? 'pill-red' : r === 'wrong_result' ? 'pill-gold' : 'pill-gray'}">${esc(REPORT_REASONS[r] || r)}</span>`;
+  const isClosedReport = (s) => s === 'resolved' || s === 'dismissed';
+  const reporterLabel = (r) => r.reporter.email || (r.reporter.kind === 'guest' ? 'Guest' : 'Deleted user');
+
+  let _rep = { status: 'open', reason: '', page: 1 };
+  const _repCache = new Map();
+
+  // Sidebar badge: how many reports wait for a first look.
+  async function refreshReportBadge() {
+    try {
+      const res = await api('/admin/reports?status=open&limit=1');
+      const n = res.data.counts.open;
+      const b = $('navReportsBadge');
+      b.textContent = n > 99 ? '99+' : n;
+      b.hidden = !n;
+      return res.data.counts;
+    } catch { return null; }
+  }
+
+  function showReports() {
+    setActiveNav('navReports');
+    setHash('reports');
+    const reasonOpts = ['<option value="">All reasons</option>',
+      ...Object.entries(REPORT_REASONS).map(([k, v]) => `<option value="${k}" ${_rep.reason === k ? 'selected' : ''}>${esc(v)}</option>`)].join('');
+    setContent(`
+      ${pageHead({ eyebrow: 'Moderation', title: 'Reports', sub: 'Looks users flagged from the app. Review each one, then resolve it (hide the image, refund the credits) or dismiss it.' })}
+      <div class="toolbar">
+        <div class="seg" id="repSeg" role="tablist" aria-label="Report status">
+          ${[['open', 'Open'], ['in_review', 'In review'], ['closed', 'Closed'], ['all', 'All']].map(([k, l]) =>
+            `<button role="tab" data-s="${k}" class="${_rep.status === k ? 'on' : ''}" aria-selected="${_rep.status === k}" onclick="setReportFilter('status', '${k}')">${l}<span class="n" data-n="${k}"></span></button>`).join('')}
+        </div>
+        <select class="select" aria-label="Filter by reason" style="width:auto;min-height:36px;padding-top:6px;padding-bottom:6px;font-size:13.5px" onchange="setReportFilter('reason', this.value)">${reasonOpts}</select>
+      </div>
+      <section class="card" id="repList">${skeletonLines(6)}</section>
+      <div id="repPager"></div>
+    `);
+    loadReports();
+  }
+
+  function setReportFilter(key, value) {
+    _rep[key] = value; _rep.page = 1;
+    document.querySelectorAll('#repSeg button').forEach((b) => { const on = b.dataset.s === _rep.status; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+    loadReports();
+  }
+  function reportsPage(p) { _rep.page = p; loadReports(); }
+
+  function paintReportCounts(c) {
+    if (!c) return;
+    const n = { open: c.open, in_review: c.in_review, closed: c.resolved + c.dismissed, all: c.open + c.in_review + c.resolved + c.dismissed };
+    document.querySelectorAll('#repSeg [data-n]').forEach((el) => { el.textContent = fmt(n[el.dataset.n]); });
+    const b = $('navReportsBadge');
+    if (b) { b.textContent = c.open > 99 ? '99+' : c.open; b.hidden = !c.open; }
+  }
+
+  function reportRow(r) {
+    const g = r.generation;
+    return `
+      <button class="rrow" data-rid="${esc(r.id)}" onclick="openReport(${js(r.id)})">
+        <div class="thumb">${g?.outputUrl ? `<img alt="" data-src="${esc(g.outputUrl)}">` : `<div class="noimg">${ic('image')}</div>`}</div>
+        <div class="main">
+          <div class="ttl">${reasonPill(r.reason)}<span class="ref">${esc(r.reference)}</span>${r.otherActiveReports ? `<span class="pill plain pill-ink">+${r.otherActiveReports} more</span>` : ''}</div>
+          <div class="who"><strong>${esc(r.generation?.templateName || r.snapshot.templateName || 'Look')}</strong> · ${esc(reporterLabel(r))}</div>
+          ${r.details ? `<div class="meta">“${esc(r.details)}”</div>` : ''}
+        </div>
+        <div class="side">${reportPill(r.status)}<span>${timeAgo(r.createdAt)}</span></div>
+      </button>`;
+  }
+  function loadRowImages(root) {
+    root.querySelectorAll('img[data-src]').forEach((img) => { loadAuthImage(img, img.dataset.src); img.removeAttribute('data-src'); });
+    root.querySelectorAll('.thumb:not(:has(img))').forEach((t) => t.classList.add('loaded'));
+  }
+
+  async function loadReports() {
+    const list = $('repList'); if (!list) return;
+    const q = new URLSearchParams({ status: _rep.status, page: _rep.page, limit: 20 });
+    if (_rep.reason) q.set('reason', _rep.reason);
+    try {
+      const res = await api('/admin/reports?' + q);
+      if (!$('repList')) return;
+      paintReportCounts(res.data.counts);
+      res.data.reports.forEach((r) => _repCache.set(r.id, r));
+      const empty = {
+        open: ['No open reports', 'Nothing is waiting. New reports from the app land here.'],
+        in_review: ['Nothing in review', 'Reports you start reviewing appear here.'],
+      }[_rep.status] || ['No reports here', 'Try another filter.'];
+      list.innerHTML = res.data.reports.length
+        ? `<div class="rlist">${res.data.reports.map(reportRow).join('')}</div>`
+        : emptyState('flag', empty[0], empty[1]);
+      loadRowImages(list);
+      $('repPager').innerHTML = pager(res.meta.page, res.meta.totalPages, res.meta.total, 'report', 'reportsPage', true);
+    } catch (err) { list.innerHTML = errorBox(err.message); }
+  }
+
+  // Updates one row after an action: replaced in place, or slid out when it no longer
+  // matches the current filter. The rest of the list is untouched.
+  async function updateReportRow(r) {
+    _repCache.set(r.id, r);
+    const row = document.querySelector(`.rrow[data-rid="${CSS.escape(r.id)}"]`);
+    paintReportCounts(await refreshReportBadge());
+    if (!row) return;
+    const fits = _rep.status === 'all' || r.status === _rep.status || (_rep.status === 'closed' && isClosedReport(r.status));
+    if (fits) {
+      const tmp = document.createElement('div'); tmp.innerHTML = reportRow(r).trim();
+      const fresh = tmp.firstElementChild;
+      const oldImg = row.querySelector('img'); const newThumb = fresh.querySelector('.thumb');
+      if (oldImg?.src) { newThumb.replaceWith(row.querySelector('.thumb')); }
+      row.replaceWith(fresh); loadRowImages(fresh);
+    } else {
+      row.classList.add('leaving');
+      setTimeout(() => {
+        const parent = row.parentElement; row.remove();
+        if (parent && !parent.children.length) $('repList').innerHTML = emptyState('flag', 'All caught up', 'No more reports with this status on this page.');
+      }, 260);
+    }
+  }
+
+  async function openReport(id) {
+    const cached = _repCache.get(id);
+    openModal(`${modalHead('Report', cached ? esc(cached.reference) : '', 'flag', 'gold')}<div class="modal-body">${skeletonLines(6)}</div>`, { size: 'lg' });
+    try {
+      const res = await api('/admin/reports/' + id);
+      renderReportModal(res.data.report);
+    } catch (err) {
+      const body = topOverlay()?.querySelector('.modal-body'); if (body) body.innerHTML = errorBox(err.message);
+    }
+  }
+
+  function renderReportModal(r) {
+    _repCache.set(r.id, r);
+    const ov = topOverlay(); const modal = ov?.querySelector('.modal'); if (!modal) return;
+    const g = r.generation; const s = r.snapshot || {};
+    const closed = isClosedReport(r.status);
+    const credits = g?.creditsCharged ?? s.creditsCharged ?? 0;
+    const canRefund = g && g.status !== 'REFUNDED' && credits > 0;
+    const zone = { entire_outfit: 'Full body', upper_body: 'Upper body', lower_body: 'Lower body' }[s.garmentType] || 'Auto';
+    const fig = (label, url) => `
+      <figure class="rep-img"><div class="thumb">${url ? `<img alt="${label}" data-src="${esc(url)}">` : `<div class="noimg">${ic('image')}Not available</div>`}</div><figcaption class="eyebrow">${label}</figcaption></figure>`;
+    const row = (k, v) => v == null || v === '' ? '' : `<dt>${k}</dt><dd>${v}</dd>`;
+
+    const actions = closed ? `
+      <div class="rep-outcome">${ic(r.status === 'resolved' ? 'check' : 'x')}<div><strong>${esc(RESOLUTIONS[r.resolution] || 'Closed')}</strong>
+        <span>${r.status === 'resolved' ? 'Resolved' : 'Dismissed'} ${timeAgo(r.closedAt)}${r.reviewedBy ? ' by ' + esc(r.reviewedBy) : ''}${r.refundedCredits ? ` · ${plural(r.refundedCredits, 'credit')} refunded` : ''}</span></div></div>
+      ${r.adminNote ? `<div class="field"><span class="label">Internal note</span><div class="quote">${esc(r.adminNote)}</div></div>` : ''}`
+      : `
+      <div class="field"><span class="label">Outcome</span>
+        <label class="check-line"><input type="checkbox" id="repHide" ${g?.adminHidden ? 'checked disabled' : (SERIOUS_REASONS.includes(r.reason) ? 'checked' : '')} ${g ? '' : 'disabled'}>
+          <span>Hide the image from the user<small>${g?.adminHidden ? 'Already hidden from their history.' : g ? 'Removes it from their history in the app.' : 'The look no longer exists.'}</small></span></label>
+        <label class="check-line"><input type="checkbox" id="repRefund" ${canRefund ? '' : 'disabled'}>
+          <span>Refund ${plural(credits, 'credit')}<small>${!g ? 'The look no longer exists.' : g.status === 'REFUNDED' ? 'This look was already refunded automatically.' : 'Added back as free credits, once per look.'}</small></span></label>
+      </div>
+      <div class="field"><label for="repNote">Internal note</label>
+        <textarea class="textarea" id="repNote" rows="2" maxlength="2000" placeholder="Only admins see this">${esc(r.adminNote || '')}</textarea></div>
+      <div id="repError" class="form-error" role="alert"></div>`;
+
+    modal.innerHTML = `
+      ${modalHead(esc(REPORT_REASONS[r.reason] || 'Report'), `${esc(r.reference)} · ${reportPill(r.status)}`, 'flag', SERIOUS_REASONS.includes(r.reason) ? 'danger' : 'gold')}
+      <div class="modal-body">
+        <div class="rep-detail">
+          ${fig('Result', g?.outputUrl)}
+          ${fig('Original photo', g?.originalUrl)}
+          <div class="rep-info">
+            ${r.details ? `<div class="quote">${esc(r.details)}</div>` : '<p class="hint" style="margin:0 0 12px">No details were written.</p>'}
+            <dl class="kv">
+              ${row('Reporter', esc(reporterLabel(r)) + (r.reporter.userId ? ` <span class="muted">#${r.reporter.userId}</span>` : ''))}
+              ${row('Reported', `${fmtDate(r.createdAt)}, ${fmtTime(r.createdAt)}`)}
+              ${row('Template', esc(g?.templateName || s.templateName || '—'))}
+              ${row('Look', g ? `${statusPill(g.status)} ${g.adminHidden ? '<span class="pill plain pill-ink">Hidden</span>' : ''}` : '<span class="muted">Deleted</span>')}
+              ${row('Credits charged', fmt(credits))}
+              ${row('Fit zone', zone)}
+              ${row('App', [s.platform, s.appVersion && 'v' + s.appVersion].filter(Boolean).map(esc).join(' · '))}
+            </dl>
+            ${r.otherActiveReports ? `<p class="hint rep-dupes">${ic('alert')}${plural(r.otherActiveReports, 'other open report')} on this look will close with this one.</p>` : ''}
+          </div>
+        </div>
+        <div class="rep-actions">${actions}</div>
+      </div>
+      <div class="modal-actions">
+        ${closed
+          ? `<button class="btn btn-secondary" onclick="closeTopModal()">Close</button>
+             <button class="btn btn-primary" onclick="reopenReport(${js(r.id)}, this)">${ic('refresh')}Reopen</button>`
+          : `<button class="btn btn-secondary" onclick="closeReport(${js(r.id)}, 'dismissed', this)">Dismiss</button>
+             ${r.status === 'open' ? `<button class="btn btn-secondary" onclick="setReportReview(${js(r.id)}, this)">${ic('eye')}Start review</button>` : ''}
+             <button class="btn btn-primary" onclick="closeReport(${js(r.id)}, 'resolved', this)">${ic('check')}Resolve</button>`}
+      </div>`;
+    loadRowImages(modal);
+  }
+
+  const repNote = () => $('repNote')?.value.trim() || undefined;
+
+  async function setReportReview(id, btn) {
+    await busy(btn, async () => {
+      try {
+        const res = await api('/admin/reports/' + id, { method: 'PATCH', body: JSON.stringify({ status: 'in_review', note: repNote() }) });
+        renderReportModal(res.data.report);
+        updateReportRow(res.data.report);
+        toast('Marked as in review');
+      } catch (err) { $('repError').textContent = err.message; }
+    });
+  }
+
+  async function closeReport(id, outcome, btn) {
+    const body = { outcome, note: repNote() };
+    if (outcome === 'resolved') {
+      body.hideImage = !!($('repHide')?.checked && !$('repHide').disabled);
+      body.refund = !!$('repRefund')?.checked;
+    }
+    await busy(btn, async () => {
+      try {
+        const res = await api('/admin/reports/' + id + '/close', { method: 'POST', body: JSON.stringify(body) });
+        const r = res.data.report;
+        renderReportModal(r);
+        updateReportRow(r);
+        const extra = res.data.alsoClosed ? ` (${plural(res.data.alsoClosed, 'duplicate')} closed too)` : '';
+        toast((outcome === 'dismissed' ? 'Report dismissed' : RESOLUTIONS[r.resolution]) + extra);
+        if (res.data.alsoClosed && $('repList')) loadReports();
+      } catch (err) { $('repError').textContent = err.message; }
+    });
+  }
+
+  async function reopenReport(id, btn) {
+    await busy(btn, async () => {
+      try {
+        const res = await api('/admin/reports/' + id, { method: 'PATCH', body: JSON.stringify({ status: 'open' }) });
+        renderReportModal(res.data.report);
+        updateReportRow(res.data.report);
+        toast('Report reopened');
       } catch (err) { toast(err.message, 'error'); }
     });
   }

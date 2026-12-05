@@ -17,6 +17,7 @@ import devicesRouter from './modules/devices/devices.routes.js';
 import generationsRouter from './modules/generations/generations.routes.js';
 import imagesRouter from './modules/images/images.routes.js';
 import profileRouter from './modules/profile/profile.routes.js';
+import { myReportsRouter } from './modules/reports/reports.routes.js';
 import storeRouter from './modules/store/store.routes.js';
 import templateImagesRouter from './modules/template-images/template-images.routes.js';
 import templatesRouter from './modules/templates/templates.routes.js';
@@ -91,6 +92,7 @@ export function createApp() {
   api.use('/profile', profileRouter);
   api.use('/images', imagesRouter);
   api.use('/generations', generationsRouter);
+  api.use('/reports', myReportsRouter);
   api.use('/admin', adminRouter);
   app.use('/api/v1', api);
 

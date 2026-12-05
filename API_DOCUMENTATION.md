@@ -293,6 +293,33 @@ curl -X POST $BASE/generations/GENERATION_ID/retry -H "Authorization: Bearer $TO
   -H 'Idempotency-Key: test-generation-0002'
 ```
 
+### Report a look: `POST /generations/:id/reports`
+Flags one of the caller's own looks for review ("Report image" in the app). Returns `201` with the new report. If the caller already has an open or in-review report on that look, that report is updated instead and the response is `200` with `"created": false`. Reporting someone else's look returns `404`.
+
+```sh
+curl -X POST $BASE/generations/GENERATION_ID/reports -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{
+  "reason": "wrong_result",
+  "details": "The sleeves came out twisted",
+  "appVersion": "1.4.0",
+  "platform": "android"
+}'
+```
+
+| Field | |
+| --- | --- |
+| `reason` | Required. `wrong_result`, `offensive`, `misleading`, `privacy`, `copyright` or `other` |
+| `details` | Optional, up to 1000 characters |
+| `appVersion`, `platform` | Optional, up to 32 characters; stored with the report for support |
+
+The report has a short `reference` such as `R-7F3K2A9C` to show the user. Its `status` is `open`, `in_review`, `resolved` or `dismissed`. Once closed, `resolution` is `image_hidden`, `credits_refunded`, `hidden_and_refunded` or `no_action`, and `refundedCredits` says how many credits came back.
+
+```sh
+curl $BASE/generations/GENERATION_ID/report -H "Authorization: Bearer $TOKEN"   # my latest report on this look, or null
+curl "$BASE/reports?page=1&limit=20" -H "Authorization: Bearer $TOKEN"           # all my reports, newest first
+```
+
+Each report keeps a snapshot of the look (template, status, fit zone, credits charged, image ids, app version and platform), so the evidence survives if the look is deleted later. Admin notes are never sent to the reporter.
+
 ## Admin (admin)
 
 ### Categories
@@ -351,6 +378,23 @@ Templates carry `isPremium` (default `false`). It is a display tag for the app a
 curl "$BASE/admin/wallets?page=1&limit=20" -H "Authorization: Bearer $ADMIN_TOKEN"
 curl "$BASE/admin/generations?page=1&limit=20&status=REFUNDED" -H "Authorization: Bearer $ADMIN_TOKEN"   # status optional; shows error details
 ```
+
+### Reports
+
+```sh
+curl "$BASE/admin/reports?status=open&reason=privacy&page=1&limit=20" -H "Authorization: Bearer $ADMIN_TOKEN"   # status: open (default), in_review, resolved, dismissed, closed, all; reason optional
+curl $BASE/admin/reports/REPORT_ID -H "Authorization: Bearer $ADMIN_TOKEN"   # with reporter email, the look, image URLs and the snapshot
+curl -X PATCH $BASE/admin/reports/REPORT_ID -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" -d '{"status":"in_review","note":"Checking with the template owner"}'   # or "open" to reopen a closed report
+curl -X POST $BASE/admin/reports/REPORT_ID/close -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" -d '{"outcome":"resolved","hideImage":true,"refund":true,"note":"Broken output"}'
+curl -X POST $BASE/admin/reports/REPORT_ID/close -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" -d '{"outcome":"dismissed"}'
+```
+
+The list also returns `counts` per status. Closing:
+
+- `resolved` can hide the look from the user's history (`hideImage`) and refund what it cost (`refund`). The refund goes back as free credits, as a `GENERATION_REFUND` ledger entry, and happens at most once per look; a second attempt returns `409 ALREADY_REFUNDED`. A look the system already refunded can't be refunded again.
+- `dismissed` takes no action; it can't hide or refund.
+- Other open reports on the same look close together with it (`alsoClosed` in the response).
+- Closing an already closed report returns `409 REPORT_CLOSED`; reopen it first with `PATCH {"status":"open"}`.
 
 ### Home banners
 
