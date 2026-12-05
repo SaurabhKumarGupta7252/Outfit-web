@@ -473,6 +473,34 @@
     @media (max-width: 1180px) { .banner-layout { grid-template-columns: 1fr; } .phone-wrap { position: static; } }
     @media (max-width: 760px) { .bslot-body { grid-template-columns: 1fr; } }
 
+    /* ── Credit plans & purchases ──────────────────────────────────────── */
+    .play-status { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-radius: var(--r-lg); margin-bottom: 18px; font-size: 13.5px; }
+    .play-status.ok { background: var(--success-soft); color: #1E5B39; }
+    .play-status.warn { background: var(--warning-soft); color: #6B4510; }
+    .play-status .ic { margin-top: 1px; }
+    .plans { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; }
+    .plan { padding: 18px; display: flex; flex-direction: column; gap: 10px; position: relative; transition: opacity var(--fast); }
+    .plan.off { opacity: .6; }
+    .plan .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .plan .credits-big { display: flex; align-items: center; gap: 8px; font-size: 32px; font-weight: 800; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; line-height: 1; }
+    .plan .credits-big .coin { width: 24px; height: 24px; }
+    .plan .credits-big small { font-size: 13px; font-weight: 600; color: var(--muted); letter-spacing: 0; }
+    .plan h3 { margin: 0; font-size: 17px; }
+    .plan .desc { font-size: 13px; color: var(--muted); margin: 0; min-height: 18px; }
+    .plan .meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--hair); padding-top: 10px; margin-top: auto; }
+    .plan .acts { display: flex; gap: 6px; }
+    .plan-new { border: 2px dashed var(--line-strong); background: transparent; box-shadow: none; align-items: center; justify-content: center; text-align: center; cursor: pointer; min-height: 200px; color: var(--muted); }
+    .plan-new:hover { border-color: var(--accent-bright); color: var(--accent); background: #F3F8F3; }
+    .badge-presets { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+    .badge-presets button { border: 1px solid var(--line-strong); background: var(--surface); border-radius: 99px; padding: 4px 11px; font-size: 12px; font-weight: 650; cursor: pointer; }
+    .badge-presets button:hover { border-color: var(--gold); color: var(--gold-ink); }
+    .sum-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
+    .sum { padding: 14px 16px; }
+    .sum .v { font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+    .sum .l { font-size: 12px; color: var(--muted); }
+    .err-line { font-size: 11.5px; color: var(--danger-deep); max-width: 260px; white-space: normal; }
+    @media (max-width: 900px) { .sum-row { grid-template-columns: 1fr 1fr; } }
+
     /* ── Responsive ────────────────────────────────────────────────────── */
     /* ── Reports ───────────────────────────────────────────────────────── */
     .nav-badge { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 99px; display: inline-grid; place-items: center; background: var(--gold); color: var(--deep); font-size: 11px; font-weight: 800; font-variant-numeric: tabular-nums; }
@@ -588,6 +616,8 @@
   <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
   <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></symbol>
   <symbol id="i-crown" viewBox="0 0 24 24"><path d="M3.5 8.5 7.5 12 12 5l4.5 7 4-3.5-1.8 9.5H5.3z"/><path d="M5.5 21h13"/></symbol>
+  <symbol id="i-bag" viewBox="0 0 24 24"><path d="M5 8h14l-1.2 11.2a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/></symbol>
+  <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></symbol>
   <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.8-3.5M4 4v4h4M4 13a8 8 0 0 0 14.8 3.5M20 20v-4h-4"/></symbol>
 </svg>
 
@@ -637,6 +667,8 @@
         <button class="nav-item" id="navUsers" onclick="go('users')"><svg class="ic"><use href="#i-users"/></svg>Users</button>
         <button class="nav-item" id="navReports" onclick="go('reports')"><svg class="ic"><use href="#i-flag"/></svg>Reports<span class="nav-badge" id="navReportsBadge" hidden></span></button>
         <button class="nav-item" id="navCategoriesManage" onclick="go('categories')"><svg class="ic"><use href="#i-hanger"/></svg>Categories</button>
+        <button class="nav-item" id="navPlans" onclick="go('plans')"><svg class="ic"><use href="#i-bag"/></svg>Credit plans</button>
+        <button class="nav-item" id="navPurchases" onclick="go('purchases')"><svg class="ic"><use href="#i-receipt"/></svg>Purchases</button>
         <button class="nav-item" id="navBanners" onclick="go('banners')"><svg class="ic"><use href="#i-banner"/></svg>Home banners</button>
         <button class="nav-item" id="navUpload" onclick="go('upload')"><svg class="ic"><use href="#i-upload"/></svg>Bulk upload</button>
         <button class="nav-item" id="navSettings" onclick="go('settings')"><svg class="ic"><use href="#i-settings"/></svg>Settings</button>
@@ -934,6 +966,8 @@
     categories: () => showCategoriesManage(),
     upload: () => showBulkUpload(),
     banners: () => showBanners(),
+    plans: () => showPlans(),
+    purchases: () => showPurchases(),
     settings: () => showSettings(),
     reports: () => showReports(),
   };
@@ -3299,6 +3333,312 @@
         $('phDots').querySelectorAll('i').forEach((d, j) => d.classList.toggle('on', i === j));
       }, { passive: true });
     }
+  }
+
+
+  // ─── Credit plans (Google Play in-app products) ─────────────────────────────
+  let plansCache = [];
+  const BADGE_PRESETS = ['Popular', 'Best value', 'Starter', 'Limited'];
+
+  async function showPlans() {
+    setActiveNav('navPlans');
+    setHash('plans');
+    setContent(`
+      ${pageHead({
+        eyebrow: 'Store', title: 'Credit plans',
+        sub: 'The credit packs users can buy in the app. The app shows exactly these plans; Google Play sets the price for each product ID.',
+        actions: `<button class="btn btn-primary" onclick="openPlanModal()">${ic('plus')}New plan</button>`,
+      })}
+      <div id="playStatus"></div>
+      <div class="plans" id="plansGrid">${'<div class="skel" style="height:200px;border-radius:18px"></div>'.repeat(3)}</div>
+    `);
+    const [config, packs] = await Promise.allSettled([fetch(API + '/store/config').then((r) => r.json()), api('/admin/credit-packs')]);
+    if (!$('plansGrid')) return;
+    const enabled = config.status === 'fulfilled' && config.value?.data?.purchasesEnabled;
+    $('playStatus').innerHTML = enabled
+      ? `<div class="play-status ok">${ic('check')}<div><strong>Google Play is connected.</strong> Purchases are verified with Google before credits are added.</div></div>`
+      : `<div class="play-status warn">${ic('warn')}<div><strong>Google Play isn’t connected yet.</strong> The app hides the Buy button until the server has <span class="mono">GOOGLE_PLAY_PACKAGE_NAME</span> and <span class="mono">GOOGLE_PLAY_SERVICE_ACCOUNT_JSON</span>. You can still prepare plans here.</div></div>`;
+    if (packs.status === 'rejected') { $('plansGrid').outerHTML = errorBox(packs.reason.message); return; }
+    plansCache = packs.value.data.packs;
+    renderPlans();
+  }
+
+  function planCardHtml(p) {
+    return `
+      <article class="card plan ${p.isActive ? '' : 'off'}" id="plan-${esc(p.id)}">
+        <div class="top">
+          ${p.badge ? `<span class="pill pill-gold plain">${esc(p.badge)}</span>` : '<span></span>'}
+          <label class="toggle" title="${p.isActive ? 'On sale in the app — click to hide' : 'Hidden — click to sell'}">
+            <input type="checkbox" role="switch" aria-label="On sale: ${esc(p.name)}" ${p.isActive ? 'checked' : ''} onchange="togglePlan(${js(p.id)}, this)">
+            <span class="track"></span>
+          </label>
+        </div>
+        <div class="credits-big">${coin()}${fmt(p.credits)} <small>credits</small></div>
+        <h3>${esc(p.name)}</h3>
+        <p class="desc">${esc(p.description || '')}</p>
+        <div class="meta">
+          <span class="mono" title="Google Play product ID">${esc(p.productId)}</span>
+          <span>${plural(p.purchases || 0, 'sale')}</span>
+        </div>
+        <div class="acts">
+          <button class="btn btn-secondary btn-xs" style="flex:1" onclick="openPlanModal(${js(p.id)})">${ic('edit')}Edit</button>
+          <button class="btn btn-danger-soft btn-icon" style="--h:28px" title="Delete plan" aria-label="Delete ${esc(p.name)}" onclick="deletePlan(${js(p.id)})">${ic('trash')}</button>
+        </div>
+      </article>`;
+  }
+
+  function renderPlans() {
+    const grid = $('plansGrid');
+    if (!grid) return;
+    grid.innerHTML = plansCache.map(planCardHtml).join('') + `
+      <button class="card plan plan-new" onclick="openPlanModal()">${ic('plus')}<strong>New plan</strong><span class="hint">Add a credit pack</span></button>`;
+  }
+
+  async function togglePlan(id, input) {
+    const on = input.checked;
+    input.disabled = true;
+    try {
+      const res = await api('/admin/credit-packs/' + id, { method: 'PATCH', body: JSON.stringify({ isActive: on }) });
+      plansCache = plansCache.map((p) => (p.id === id ? { ...p, ...res.data.pack } : p));
+      $('plan-' + id)?.classList.toggle('off', !on);
+      toast(on ? 'Plan is on sale' : 'Plan hidden from the app');
+    } catch (err) {
+      input.checked = !on;
+      toast(err.message, 'error');
+    } finally { input.disabled = false; }
+  }
+
+  function openPlanModal(id) {
+    const p = id ? plansCache.find((x) => x.id === id) : null;
+    openModal(`
+      <form onsubmit="event.preventDefault(); savePlan(${js(id || '')}, event.submitter)">
+        ${modalHead(p ? 'Edit plan' : 'New plan', p ? esc(p.name) : 'A credit pack users can buy.', 'bag')}
+        <div class="modal-body">
+          <div class="row2">
+            <div class="field">
+              <label for="planName">Name</label>
+              <input class="input" id="planName" maxlength="80" required value="${esc(p?.name || '')}" placeholder="e.g. 100 Credits">
+            </div>
+            <div class="field">
+              <label for="planCredits">Credits</label>
+              <input class="input input-num" type="number" id="planCredits" min="1" required value="${esc(p?.credits ?? '')}" placeholder="100">
+            </div>
+          </div>
+          <div class="field">
+            <label for="planProduct">Google Play product ID</label>
+            <input class="input mono" id="planProduct" maxlength="64" required value="${esc(p?.productId || '')}" placeholder="credits_100" ${p && p.purchases ? 'readonly title="Sold already, so the product ID is locked"' : ''}>
+            <span class="hint">Must match an in-app product in Play Console → Monetize → In-app products, exactly. Its price there is what users pay.</span>
+          </div>
+          <div class="field">
+            <label for="planBadge">Badge <span class="opt">(optional)</span></label>
+            <input class="input" id="planBadge" maxlength="24" value="${esc(p?.badge || '')}" placeholder="e.g. Popular">
+            <div class="badge-presets">${BADGE_PRESETS.map((b) => `<button type="button" onclick="$('planBadge').value=${js(b)}">${esc(b)}</button>`).join('')}<button type="button" onclick="$('planBadge').value=''">None</button></div>
+          </div>
+          <div class="field">
+            <label for="planDesc">Short description <span class="opt">(optional)</span></label>
+            <input class="input" id="planDesc" maxlength="120" value="${esc(p?.description || '')}" placeholder="e.g. About 50 looks">
+          </div>
+          <div class="row2">
+            <div class="field">
+              <label for="planOrder">Display order</label>
+              <input class="input" type="number" id="planOrder" min="0" value="${esc(p?.displayOrder ?? (plansCache.length + 1))}">
+              <span class="hint">Lower shows first.</span>
+            </div>
+            <div class="field">
+              <label for="planActive">In the app</label>
+              <select class="select" id="planActive">
+                <option value="true" ${p?.isActive !== false ? 'selected' : ''}>On sale</option>
+                <option value="false" ${p?.isActive === false ? 'selected' : ''}>Hidden</option>
+              </select>
+            </div>
+          </div>
+          <div id="planError" class="form-error" role="alert"></div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" onclick="closeTopModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary">${p ? 'Save plan' : 'Create plan'}</button>
+        </div>
+      </form>`);
+  }
+
+  async function savePlan(id, btn) {
+    const credits = parseInt($('planCredits').value);
+    const body = {
+      name: $('planName').value.trim(),
+      credits,
+      badge: $('planBadge').value.trim() || null,
+      description: $('planDesc').value.trim() || null,
+      displayOrder: parseInt($('planOrder').value) || 0,
+      isActive: $('planActive').value === 'true',
+    };
+    const product = $('planProduct');
+    if (!product.readOnly) body.productId = product.value.trim().toLowerCase();
+    $('planError').textContent = '';
+    if (!body.name || !(credits > 0) || (!product.readOnly && !body.productId)) { $('planError').textContent = 'Name, credits and product ID are required.'; return; }
+    await busy(btn, async () => {
+      try {
+        const res = id
+          ? await api('/admin/credit-packs/' + id, { method: 'PATCH', body: JSON.stringify(body) })
+          : await api('/admin/credit-packs', { method: 'POST', body: JSON.stringify(body) });
+        const saved = res.data.pack;
+        plansCache = id ? plansCache.map((p) => (p.id === id ? { ...p, ...saved } : p)) : [...plansCache, saved];
+        plansCache.sort((a, b) => a.displayOrder - b.displayOrder || a.credits - b.credits);
+        closeModal();
+        renderPlans();
+        toast(id ? 'Plan saved' : `“${saved.name}” created`);
+      } catch (err) { $('planError').textContent = err.message; }
+    });
+  }
+
+  async function deletePlan(id) {
+    const p = plansCache.find((x) => x.id === id);
+    const ok = await confirmDialog({
+      title: `Delete “${esc(p?.name || 'plan')}”?`,
+      message: p?.purchases ? 'This plan has sales, so it can’t be deleted. Switch it off instead to stop selling it.' : 'It disappears from the app. The product in Play Console is not touched.',
+      confirmLabel: p?.purchases ? 'Switch off instead' : 'Delete plan', tone: p?.purchases ? 'primary' : 'danger', icon: 'trash',
+    });
+    if (!ok) return;
+    try {
+      if (p?.purchases) {
+        const res = await api('/admin/credit-packs/' + id, { method: 'PATCH', body: JSON.stringify({ isActive: false }) });
+        plansCache = plansCache.map((x) => (x.id === id ? { ...x, ...res.data.pack } : x));
+        toast('Plan hidden from the app');
+      } else {
+        await api('/admin/credit-packs/' + id, { method: 'DELETE' });
+        plansCache = plansCache.filter((x) => x.id !== id);
+        toast('Plan deleted');
+      }
+      renderPlans();
+    } catch (err) { toast(err.message, 'error'); }
+  }
+
+  // ─── Purchases ──────────────────────────────────────────────────────────────
+  let purchStatus = 'all';
+  let purchPage = 1;
+  let purchSearch = '';
+  const PURCHASE_PILL = { credited: 'pill-green', pending: 'pill-gold', failed: 'pill-red', revoked: 'pill-amber' };
+  const PURCHASE_LABEL = { credited: 'Credited', pending: 'Pending', failed: 'Failed', revoked: 'Revoked' };
+
+  function showPurchases() {
+    setActiveNav('navPurchases');
+    setHash('purchases');
+    setContent(`
+      ${pageHead({
+        eyebrow: 'Store', title: 'Purchases',
+        sub: 'Every Google Play purchase the app reported. Credits are added once Google confirms payment. Refunds from Google are reversed automatically every 6 hours.',
+        actions: `<button class="btn btn-secondary" onclick="syncRefunds(this)">${ic('refresh')}Sync refunds now</button>`,
+      })}
+      <div class="sum-row" id="purchSum">${'<div class="skel" style="height:72px;border-radius:14px"></div>'.repeat(4)}</div>
+      <div class="toolbar">
+        <div class="seg" id="purchSeg"></div>
+        <div class="search" style="max-width:320px">${ic('search')}<input class="input" type="search" id="purchSearch" placeholder="Email, order ID or product" value="${esc(purchSearch)}"></div>
+      </div>
+      <div class="card" id="purchWrap">${skeletonLines(6)}</div>
+    `);
+    const debounced = debounce((v) => { purchSearch = v; loadPurchases(1); }, 320);
+    $('purchSearch').addEventListener('input', (e) => debounced(e.target.value.trim()));
+    loadPurchases(1);
+  }
+
+  function setPurchStatus(s) { purchStatus = s; loadPurchases(1); }
+
+  async function loadPurchases(page) {
+    purchPage = page || 1;
+    const wrap = $('purchWrap');
+    if (!wrap) return;
+    try {
+      const params = new URLSearchParams({ status: purchStatus, page: purchPage, limit: 25 });
+      if (purchSearch) params.set('search', purchSearch);
+      const res = await api('/admin/purchases?' + params);
+      if (!$('purchWrap')) return;
+      const t = res.data.totals;
+      $('purchSum').innerHTML = ['credited', 'pending', 'failed', 'revoked'].map((k) => `
+        <div class="card sum"><div class="v">${fmt(t[k].n)}</div><div class="l">${PURCHASE_LABEL[k]} · ${fmt(t[k].credits)} credits</div></div>`).join('');
+      $('purchSeg').innerHTML = ['all', 'credited', 'pending', 'failed', 'revoked'].map((k) =>
+        `<button class="${purchStatus === k ? 'on' : ''}" onclick="setPurchStatus('${k}')">${k === 'all' ? 'All' : PURCHASE_LABEL[k]}</button>`).join('');
+      const list = res.data.purchases;
+      const total = res.meta?.total ?? list.length;
+      if (!list.length) {
+        wrap.innerHTML = emptyState('receipt', purchSearch || purchStatus !== 'all' ? 'Nothing matches' : 'No purchases yet', 'Purchases appear here as soon as someone buys a plan in the app.');
+        return;
+      }
+      wrap.innerHTML = `
+        <div class="table-wrap"><table class="table">
+          <thead><tr><th>When</th><th>User</th><th>Plan</th><th class="right">Credits</th><th>Status</th><th class="hide-md">Order</th><th class="right">Actions</th></tr></thead>
+          <tbody>${list.map(purchaseRowHtml).join('')}</tbody>
+        </table></div>
+        ${pager(purchPage, Math.ceil(total / 25), total, 'purchase', 'loadPurchases')}`;
+    } catch (err) {
+      if ($('purchWrap')) wrap.innerHTML = `<div class="card-pad">${errorBox(err.message)}</div>`;
+    }
+  }
+
+  function purchaseRowHtml(x) {
+    return `
+      <tr id="purch-${esc(x.id)}">
+        <td class="muted" title="${esc(new Date(x.createdAt).toLocaleString())}">${timeAgo(x.createdAt)}</td>
+        <td>${esc(x.email || ('User #' + (x.userId ?? '—')))}</td>
+        <td><div>${esc(x.packName || x.productId)}</div><div class="mono muted">${esc(x.productId)}${x.isTest ? ' · test' : ''}</div></td>
+        <td class="right"><span class="credits">${coin()}${fmt(x.credits)}</span>${x.revokedCredits ? `<div class="sub-num">−${fmt(x.revokedCredits)} taken back</div>` : ''}</td>
+        <td><span class="pill ${PURCHASE_PILL[x.status]}">${PURCHASE_LABEL[x.status]}</span>${x.errorMessage ? `<div class="err-line">${esc(x.errorMessage)}</div>` : ''}${x.adminNote ? `<div class="hint" style="white-space:normal;max-width:260px">${esc(x.adminNote)}</div>` : ''}</td>
+        <td class="hide-md mono muted">${esc(x.orderId || '—')}</td>
+        <td><div class="actions">
+          ${x.status === 'pending' || x.status === 'failed' ? `<button class="btn btn-secondary btn-xs" onclick="recheckPurchase(${js(x.id)}, this)">${ic('refresh')}Check again</button>` : ''}
+          ${x.status === 'credited' ? `<button class="btn btn-danger-soft btn-xs" onclick="revokePurchaseUi(${js(x.id)}, ${Number(x.credits)})">Take back</button>` : ''}
+        </div></td>
+      </tr>`;
+  }
+
+  function replacePurchaseRow(p) {
+    const row = $('purch-' + p.id);
+    if (row) row.outerHTML = purchaseRowHtml(p);
+  }
+
+  async function recheckPurchase(id, btn) {
+    await busy(btn, async () => {
+      try {
+        const res = await api(`/admin/purchases/${id}/recheck`, { method: 'POST' });
+        replacePurchaseRow(res.data.purchase);
+        const s = res.data.purchase.status;
+        toast(s === 'credited' ? 'Paid — credits added' : s === 'pending' ? 'Still pending at Google' : 'Google still reports it as not paid', s === 'credited' ? 'success' : 'error');
+      } catch (err) { toast(err.message, 'error'); }
+    });
+  }
+
+  function revokePurchaseUi(id, credits) {
+    openModal(`
+      <form onsubmit="event.preventDefault(); doRevokePurchase(${js(id)}, event.submitter)">
+        ${modalHead('Take back credits', `${fmt(credits)} credits from this purchase`, 'warn', 'danger')}
+        <div class="modal-body">
+          <p class="modal-text">Use this for a refund or chargeback you handled outside Google Play, or for abuse. Purchased credits are removed first, then free ones, never below zero. Google refunds are reversed automatically.</p>
+          <div class="field"><label for="revokeNote">Reason <span class="opt">(optional)</span></label><input class="input" id="revokeNote" maxlength="500" placeholder="e.g. Refunded by email request"></div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" onclick="closeTopModal()">Cancel</button>
+          <button type="submit" class="btn btn-danger">Take back credits</button>
+        </div>
+      </form>`, { size: 'sm' });
+  }
+
+  async function doRevokePurchase(id, btn) {
+    await busy(btn, async () => {
+      try {
+        const res = await api(`/admin/purchases/${id}/revoke`, { method: 'POST', body: JSON.stringify({ note: $('revokeNote').value.trim() || undefined }) });
+        closeModal();
+        replacePurchaseRow(res.data.purchase);
+        toast(res.data.shortfall ? `Took back ${fmt(res.data.removed)} credits (${fmt(res.data.shortfall)} were already spent)` : `Took back ${fmt(res.data.removed)} credits`);
+      } catch (err) { toast(err.message, 'error'); }
+    });
+  }
+
+  async function syncRefunds(btn) {
+    await busy(btn, async () => {
+      try {
+        const res = await api('/admin/purchases/sync-refunds', { method: 'POST' });
+        toast(res.data.revoked ? `${plural(res.data.revoked, 'refunded purchase')} reversed` : `No new refunds (${plural(res.data.checked, 'voided purchase')} checked)`);
+        if (res.data.revoked) loadPurchases(purchPage);
+      } catch (err) { toast(err.message, 'error'); }
+    });
   }
 
   // ─── Boot ───────────────────────────────────────────────────────────────────

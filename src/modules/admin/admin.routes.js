@@ -12,6 +12,7 @@ import { presentTemplate } from '../templates/templates.service.js';
 import { presentWallet, ensureUserWallet } from '../wallet/wallet.service.js';
 import { parseBulkUpload } from './admin.upload.js';
 import { adminBannersRouter } from '../banners/banners.routes.js';
+import * as purchases from '../purchases/purchases.service.js';
 import { adminReportsRouter } from '../reports/reports.routes.js';
 import { bulkUploadTemplates, getCategoryTree, getTemplatesForCategory, uploadTemplatesToCategory } from './admin.service.js';
 import { fetchImageBytes, storeBuffer } from '../images/images.service.js';
@@ -68,6 +69,41 @@ async function run(statement, params) {
 
 const adminRouter = Router();
 adminRouter.use(requireAdmin);
+
+// ─── Credit plans (Google Play in-app products) and purchases ────────────────
+const uuidParams = z.object({ id: z.string().uuid() });
+
+adminRouter.get('/credit-packs', async (_req, res) => {
+  ok(res, { packs: await purchases.adminListPacks() });
+});
+adminRouter.post('/credit-packs', validate({ body: z.object(purchases.packFields).strict() }), async (req, res) => {
+  ok(res, { pack: await purchases.createPack(req.valid.body) }, { status: 201 });
+});
+adminRouter.patch('/credit-packs/:id', validate({ params: uuidParams, body: z.object(purchases.packFields).partial().strict() }), async (req, res) => {
+  ok(res, { pack: await purchases.updatePack(req.valid.params.id, req.valid.body) });
+});
+adminRouter.delete('/credit-packs/:id', validate({ params: uuidParams }), async (req, res) => {
+  await purchases.deletePack(req.valid.params.id);
+  ok(res, { deleted: true });
+});
+
+adminRouter.get('/purchases', validate({ query: purchases.adminPurchaseQuery }), async (req, res) => {
+  const q = req.valid.query;
+  const result = await purchases.adminListPurchases(q);
+  ok(res, { purchases: result.purchases, totals: result.totals }, { meta: pageMeta(q, result.total) });
+});
+adminRouter.post('/purchases/sync-refunds', async (_req, res) => {
+  ok(res, await purchases.syncVoidedPurchases());
+});
+adminRouter.post('/purchases/:id/recheck', validate({ params: uuidParams }), async (req, res) => {
+  ok(res, { purchase: await purchases.adminRecheck(req.valid.params.id) });
+});
+adminRouter.post('/purchases/:id/revoke', validate({
+  params: uuidParams,
+  body: z.object({ note: z.string().trim().max(500).optional() }).strict(),
+}), async (req, res) => {
+  ok(res, await purchases.adminRevoke(req.valid.params.id, req.valid.body.note || null));
+});
 
 // ─── Home banners (four slots on the app's home screen) ──────────────────────
 adminRouter.use('/home-banners', adminBannersRouter);

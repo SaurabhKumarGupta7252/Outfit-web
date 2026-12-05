@@ -3,6 +3,7 @@ import { createApp } from './src/app.js';
 import { pool } from './src/db/index.js';
 import { logger } from './src/logger.js';
 import { startGenerationWorker } from './src/modules/generations/generations.worker.js';
+import { startVoidedSync } from './src/modules/purchases/purchases.service.js';
 
 const app = createApp();
 
@@ -10,10 +11,13 @@ const server = app.listen(config.port, () => {
   logger.info(`Outfit API listening on http://localhost:${config.port}`);
 });
 const stopWorker = startGenerationWorker();
+// Reverses Google Play refunds/chargebacks every 6 hours (only when Play is configured).
+const voidedSync = startVoidedSync();
 if (!config.magicHour.configured) logger.warn('MAGIC_HOUR_API_KEY is not set; outfit generation is disabled.');
 
 function shutdown() {
   stopWorker();
+  if (voidedSync) clearInterval(voidedSync);
   server.close(async () => {
     await pool.end();
     process.exit(0);

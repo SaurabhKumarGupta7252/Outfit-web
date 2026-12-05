@@ -13,7 +13,8 @@ Express backend for the AI Outfit Changer app: PostgreSQL, custom JWT auth (gues
 | Categories, templates, store products, profile, admin catalog | Implemented |
 | Image upload for guests and users (private Cloudinary storage) | Implemented |
 | Magic Hour clothes changer, 2-credit reservation, exact-once refund, result storage | Implemented (polling; no webhook) |
-| Google Play purchase verification, RTDN webhook, Play Integrity | Not yet |
+| Google Play credit purchases (verification, credit once, refunds sync) | Done; setup in `docs/google-play-billing.md` |
+| RTDN webhook, Play Integrity | Not yet |
 | Account deletion, OpenAPI document, automated tests | Not yet |
 | Password reset email delivery | Token flow works; no email provider wired (token is logged in development only) |
 
@@ -61,7 +62,8 @@ Send `Authorization: Bearer <accessToken>`. Access tokens last 15 minutes. Regis
 | `GET /categories`, `/categories/:id`, `/categories/:id/templates` | public | Catalog |
 | `GET /templates`, `/templates/:id` | public | Catalog (`categoryId`, `featured`, `garmentType`, `search`, `page`, `limit`) |
 | `GET /home/banners`, `GET /home/banners/:slot/image` | public | Live home-screen banners (up to 4, in slot order) and their artwork |
-| `GET /store/products`, `/store/config` | public | Credit packs and payment configuration |
+| `GET /store/products`, `/store/config` | public | Credit plans (managed in the admin panel) and payment configuration |
+| `POST /store/purchases`, `GET /store/purchases` | user | Verify a Google Play purchase and add its credits once; purchase history |
 | `GET /profile`, `PATCH /profile`, `GET /profile/stats` | user | Profile |
 | `POST/PATCH /admin/categories`, `GET/POST/PATCH/DELETE /admin/templates`, `GET /admin/wallets` | admin | Management |
 | `POST /users` | public | Original registration endpoint; same as `/auth/signup` |
