@@ -5,6 +5,8 @@ import { AppError, conflict, notFound } from '../../utils/errors.js';
 import { findOwnedImage, ownerClause, signedUrl } from '../images/images.service.js';
 import { getWalletForPrincipal } from '../wallet/wallet.service.js';
 import { kickGeneration } from './generations.worker.js';
+import { storedGarmentType } from './garment-type.js';
+import { logger } from '../../logger.js';
 
 // What the app shows for each stored error code. Provider details stay in the database.
 const userMessages = {
@@ -90,7 +92,7 @@ export async function listOwnedGenerations(auth, { status }, limit, offset) {
 // Validates everything first, then reserves the credits and creates the generation in one
 // database call. The same Idempotency-Key always maps to the same generation, so a retried
 // request, a double tap or an app restart can never charge twice.
-export async function createGeneration(auth, { templateId, imageId }, idempotencyKey, retryOf = null) {
+export async function createGeneration(auth, { templateId, imageId, garmentType }, idempotencyKey, retryOf = null) {
   if (!config.magicHour.configured) {
     throw new AppError(503, 'GENERATION_UNAVAILABLE', 'Outfit generation is not configured on the server.');
   }
@@ -122,8 +124,23 @@ export async function createGeneration(auth, { templateId, imageId }, idempotenc
     throw error;
   }
 
-  if (result.created) kickGeneration(result.id);
+  if (result.created) {
+    await saveGarmentType(result.id, storedGarmentType(garmentType));
+    kickGeneration(result.id);
+  }
   return { generation: await getGenerationDetail(auth, result.id), created: result.created };
+}
+
+// Records the fit zone before the worker submits the job. If the column is missing (the
+// 0009 migration has not run yet) the generation still goes ahead with the template's type.
+async function saveGarmentType(id, garmentType) {
+  if (!garmentType) return;
+  try {
+    await query('UPDATE generations SET garment_type = $2 WHERE id = $1', [id, garmentType]);
+  } catch (error) {
+    if (error.code !== '42703') throw error;
+    logger.warn({ generationId: id }, 'generations.garment_type is missing; run migration 0009. Using the template garment type.');
+  }
 }
 
 // Retrying creates a new generation (and a new reservation) for the same photo and template.
@@ -133,5 +150,10 @@ export async function retryGeneration(auth, id, idempotencyKey) {
     throw conflict('Only a failed generation can be retried.', 'GENERATION_NOT_RETRYABLE');
   }
   if (!previous.uploaded_image_id) throw conflict('The original photo is no longer available.', 'IMAGE_UNAVAILABLE');
-  return createGeneration(auth, { templateId: previous.template_id, imageId: previous.uploaded_image_id }, idempotencyKey, previous.id);
+  return createGeneration(
+    auth,
+    { templateId: previous.template_id, imageId: previous.uploaded_image_id, garmentType: previous.garment_type ?? undefined },
+    idempotencyKey,
+    previous.id,
+  );
 }

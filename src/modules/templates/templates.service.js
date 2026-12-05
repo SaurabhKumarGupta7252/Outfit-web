@@ -12,6 +12,7 @@ export function presentTemplate(row, { admin = false } = {}) {
     previewImageUrl: row.preview_image_url,
     garmentType: row.garment_type,
     isFeatured: row.is_featured,
+    isPremium: row.is_premium ?? false,
     displayOrder: row.display_order,
   };
   if (admin) {
