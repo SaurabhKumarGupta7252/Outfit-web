@@ -2429,7 +2429,7 @@
           <div><h3>Maintenance mode</h3><p>When enabled, all API requests return 503. The admin panel stays accessible.</p></div>
         </div>
         <form class="ctl" onsubmit="event.preventDefault(); saveMaintenanceSettings(event.submitter)" style="flex-wrap:wrap;gap:10px">
-          <label class="toggle" style="flex:none"><input type="checkbox" id="setMaintenance" ${settingsCache.maintenance?.enabled ? 'checked' : ''}><span class="slider"></span></label>
+          <label class="toggle" style="flex:none"><input type="checkbox" id="setMaintenance" ${settingsCache.maintenance?.enabled ? 'checked' : ''}><span class="track"></span></label>
           <input type="text" id="setMaintenanceMsg" value="${esc(settingsCache.maintenance?.message || 'We are upgrading. Back shortly.')}" placeholder="Downtime message" style="flex:1;min-width:140px">
           <button type="submit" class="btn btn-primary btn-sm">Save</button>
         </form>
