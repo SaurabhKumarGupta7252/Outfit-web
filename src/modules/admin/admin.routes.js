@@ -568,6 +568,18 @@ adminRouter.post('/skip-unclaimed', async (_req, res) => {
   ok(res, { skipped });
 });
 
+// ─── Magic Hour account ─────────────────────────────────────────────────────
+
+adminRouter.get('/magic-hour-account', async (_req, res) => {
+  try {
+    const { getAccount } = await import('../../services/magic-hour.js');
+    const account = await getAccount();
+    ok(res, { account });
+  } catch (err) {
+    ok(res, { error: err.message, code: err.code || 'magic_hour_error' });
+  }
+});
+
 // ─── Settings ────────────────────────────────────────────────────────────────
 
 const EDITABLE_SETTINGS = {
