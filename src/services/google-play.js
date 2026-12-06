@@ -117,20 +117,33 @@ export function isPlayConfigured() {
   return Boolean(config.googlePlay.packageName && process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON);
 }
 
-// ─── One-time product management (monetization.onetimeproducts) ─────────────
+// ─── In-app product management ──────────────────────────────────────────────
+// Products created in Play Console's "In-app products" use the legacy
+// inappproducts endpoint. The newer onetimeproducts endpoint is tried first
+// and falls back to the legacy one automatically.
 
-/** Reads an in-app product from Google Play. */
-export function getOneTimeProduct(productId) {
-  return playRequest(`/onetimeproducts/${encodeURIComponent(productId)}`);
+/** Reads an in-app product, trying the new API then falling back to legacy. */
+export async function getInAppProduct(productId) {
+  try {
+    return { api: 'oneTimeProducts', data: await playRequest(`/oneTimeProducts/${encodeURIComponent(productId)}`) };
+  } catch (err) {
+    if (err.status !== 404) throw err;
+  }
+  return { api: 'inappproducts', data: await playRequest(`/inappproducts/${encodeURIComponent(productId)}`) };
 }
 
-/** Updates an in-app product on Google Play with the given field mask. */
+/** Updates an in-app product via the legacy inappproducts endpoint. */
+export function patchLegacyProduct(productId, product) {
+  return playRequest(`/inappproducts/${encodeURIComponent(productId)}`, { method: 'PATCH', body: product });
+}
+
+/** Updates an in-app product via the new onetimeproducts endpoint. */
 export function patchOneTimeProduct(productId, product, { updateMask, regionsVersion, latencyTolerance } = {}) {
   const qs = {};
   if (updateMask) qs.updateMask = updateMask;
   if (regionsVersion) qs['regionsVersion.version'] = regionsVersion;
   if (latencyTolerance) qs.latencyTolerance = latencyTolerance;
-  return playRequest(`/onetimeproducts/${encodeURIComponent(productId)}`, { method: 'PATCH', body: product, query: qs });
+  return playRequest(`/oneTimeProducts/${encodeURIComponent(productId)}`, { method: 'PATCH', body: product, query: qs });
 }
 
 /** Converts a base price (Money) into region-specific prices. */

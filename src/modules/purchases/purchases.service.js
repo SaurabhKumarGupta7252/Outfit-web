@@ -184,35 +184,82 @@ function numberToMoney(amount, currencyCode) {
   return { currencyCode, units: String(units), nanos };
 }
 
-function extractPrice(product, regionCode = 'IN') {
+// ─── New API (onetimeproducts) price helpers ────────────────────────────────
+
+function extractPriceNew(product, regionCode = 'IN') {
   for (const opt of product.purchaseOptions || []) {
     if (!opt.buyOption) continue;
     for (const cfg of opt.regionalPricingAndAvailabilityConfigs || []) {
       if (cfg.regionCode === regionCode && cfg.price) {
-        return { purchaseOptionId: opt.purchaseOptionId, state: opt.state, regionCode, currencyCode: cfg.price.currencyCode, price: moneyToNumber(cfg.price), availability: cfg.availability };
+        return { purchaseOptionId: opt.purchaseOptionId, state: opt.state, regionCode, currencyCode: cfg.price.currencyCode, price: moneyToNumber(cfg.price) };
       }
     }
   }
   return null;
 }
 
-export async function getPlayPrice(productId) {
-  const product = await play.getOneTimeProduct(productId);
-  const inr = extractPrice(product, 'IN');
+function getPlayPriceNew(product) {
+  const inr = extractPriceNew(product, 'IN');
   const regions = [];
   for (const opt of product.purchaseOptions || []) {
     if (!opt.buyOption) continue;
     for (const cfg of opt.regionalPricingAndAvailabilityConfigs || []) {
-      if (cfg.price) regions.push({ regionCode: cfg.regionCode, currencyCode: cfg.price.currencyCode, price: moneyToNumber(cfg.price), availability: cfg.availability });
+      if (cfg.price) regions.push({ regionCode: cfg.regionCode, currencyCode: cfg.price.currencyCode, price: moneyToNumber(cfg.price) });
     }
   }
-  return { productId, inrPrice: inr, regions, raw: product };
+  return { inrPrice: inr, regions };
+}
+
+// ─── Legacy API (inappproducts) price helpers ───────────────────────────────
+
+function extractPriceLegacy(product, regionCode = 'IN') {
+  const prices = product.prices || {};
+  const entry = prices[regionCode];
+  if (!entry) return null;
+  const micros = Number(entry.priceMicros || 0);
+  return { regionCode, currencyCode: entry.currency, price: micros / 1_000_000 };
+}
+
+function getPlayPriceLegacy(product) {
+  const inr = extractPriceLegacy(product, 'IN');
+  const regions = [];
+  for (const [code, entry] of Object.entries(product.prices || {})) {
+    const micros = Number(entry.priceMicros || 0);
+    regions.push({ regionCode: code, currencyCode: entry.currency, price: micros / 1_000_000 });
+  }
+  return { inrPrice: inr, regions };
+}
+
+// ─── Public getPlayPrice / updatePlayPrice ──────────────────────────────────
+
+export async function getPlayPrice(productId) {
+  const { api, data } = await play.getInAppProduct(productId);
+  const result = api === 'oneTimeProducts' ? getPlayPriceNew(data) : getPlayPriceLegacy(data);
+  return { productId, api, ...result };
 }
 
 export async function updatePlayPrice(productId, priceINR) {
-  const product = await play.getOneTimeProduct(productId);
+  const { api, data: product } = await play.getInAppProduct(productId);
+
+  if (api === 'inappproducts') {
+    const priceMicros = String(Math.round(priceINR * 1_000_000));
+    const baseMoney = numberToMoney(priceINR, 'INR');
+    const converted = await play.convertRegionPrices(baseMoney);
+
+    const prices = { IN: { priceMicros, currency: 'INR' } };
+    for (const [code, entry] of Object.entries(converted.convertedRegionPrices || {})) {
+      if (code === 'IN') continue;
+      const m = entry.price;
+      prices[code] = { priceMicros: String(Number(m.units || 0) * 1_000_000 + Math.round(Number(m.nanos || 0) / 1000)), currency: m.currencyCode };
+    }
+
+    const updated = await play.patchLegacyProduct(productId, { ...product, prices });
+    const result = getPlayPriceLegacy(updated);
+    return { productId, ...result, regionsUpdated: Object.keys(prices).length };
+  }
+
   const regionsVersion = product.regionsVersion?.version;
-  if (!regionsVersion) throw new play.PlayError('Could not read the regions version from the product. The product may not exist or is not set up correctly.', { code: 'play_error' });
+  if (!regionsVersion) throw new play.PlayError('Could not read the regions version from the product.', { code: 'play_error' });
 
   const buyOption = (product.purchaseOptions || []).find((o) => o.buyOption);
   if (!buyOption) throw new play.PlayError('This product has no buy option in Google Play. Create it in Play Console first.', { code: 'play_error' });
@@ -220,8 +267,7 @@ export async function updatePlayPrice(productId, priceINR) {
   const baseMoney = numberToMoney(priceINR, 'INR');
   const converted = await play.convertRegionPrices(baseMoney);
 
-  const configs = [];
-  configs.push({ regionCode: 'IN', price: baseMoney, availability: 'AVAILABLE' });
+  const configs = [{ regionCode: 'IN', price: baseMoney, availability: 'AVAILABLE' }];
   for (const [code, entry] of Object.entries(converted.convertedRegionPrices || {})) {
     if (code === 'IN') continue;
     configs.push({ regionCode: code, price: entry.price, availability: 'AVAILABLE' });
@@ -242,8 +288,8 @@ export async function updatePlayPrice(productId, priceINR) {
     latencyTolerance: 'PRODUCT_UPDATE_LATENCY_TOLERANCE_LATENCY_TOLERANT',
   });
 
-  const inr = extractPrice(updated, 'IN');
-  return { productId, inrPrice: inr, regionsUpdated: configs.length };
+  const result = getPlayPriceNew(updated);
+  return { productId, ...result, regionsUpdated: configs.length };
 }
 
 // ─── Verifying and crediting ─────────────────────────────────────────────────

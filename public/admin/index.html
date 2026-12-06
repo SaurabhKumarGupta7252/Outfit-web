@@ -237,7 +237,7 @@
     .g-badge { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; background: var(--surface-2); font-size: 10.5px; font-weight: 800; color: var(--muted); margin-left: 6px; vertical-align: 1px; }
 
     /* ── Toggle ────────────────────────────────────────────────────────── */
-    .toggle { position: relative; display: inline-flex; align-items: center; cursor: pointer; }
+    .toggle { position: relative; display: inline-flex; align-items: center; cursor: pointer; flex-shrink: 0; }
     .toggle input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
     .toggle .track { width: 38px; height: 22px; border-radius: 22px; background: var(--surface-3); position: relative; transition: background var(--fast); }
     .toggle .track::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.2); transition: transform var(--medium) var(--ease); }
@@ -479,9 +479,9 @@
     .play-status.warn { background: var(--warning-soft); color: #6B4510; }
     .play-status .ic { margin-top: 1px; }
     .plans { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; }
-    .plan { padding: 18px; display: flex; flex-direction: column; gap: 10px; position: relative; transition: opacity var(--fast); }
+    .plan { padding: 18px; display: flex; flex-direction: column; gap: 10px; position: relative; transition: opacity var(--fast); overflow: hidden; }
     .plan.off { opacity: .6; }
-    .plan .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .plan .top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
     .plan .credits-big { display: flex; align-items: center; gap: 8px; font-size: 32px; font-weight: 800; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; line-height: 1; }
     .plan .credits-big .coin { width: 24px; height: 24px; }
     .plan .credits-big small { font-size: 13px; font-weight: 600; color: var(--muted); letter-spacing: 0; }
@@ -489,9 +489,10 @@
     .plan .desc { font-size: 13px; color: var(--muted); margin: 0; min-height: 18px; }
     .plan .meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--hair); padding-top: 10px; margin-top: auto; }
     .plan .acts { display: flex; gap: 6px; }
-    .toggle-inline { display: flex; align-items: center; gap: 10px; cursor: pointer; font-weight: 500; }
-    .toggle-inline input { width: 18px; height: 18px; accent-color: var(--accent); }
-    .play-price-row { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 6px 0 2px; }
+    .recommend-row { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: var(--success-soft); border-radius: var(--r-lg); margin-bottom: 16px; font-size: 14px; font-weight: 500; }
+    .recommend-row label { white-space: nowrap; }
+    .play-price-row { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+    .play-price-row:not(:empty) { padding: 6px 0 2px; }
     .play-price { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--accent); }
     .plan-new { border: 2px dashed var(--line-strong); background: transparent; box-shadow: none; align-items: center; justify-content: center; text-align: center; cursor: pointer; min-height: 200px; color: var(--muted); }
     .plan-new:hover { border-color: var(--accent-bright); color: var(--accent); background: #F3F8F3; }
@@ -3354,6 +3355,10 @@
         actions: `<button class="btn btn-primary" onclick="openPlanModal()">${ic('plus')}New plan</button>`,
       })}
       <div id="playStatus"></div>
+      <div class="recommend-row" id="recommendRow">
+        <label for="recommendSelect">★ Pre-selected plan in the app:</label>
+        <select class="select" id="recommendSelect" onchange="setRecommended(this.value)" style="min-width:180px"></select>
+      </div>
       <div class="plans" id="plansGrid">${'<div class="skel" style="height:200px;border-radius:18px"></div>'.repeat(3)}</div>
     `);
     const [config, packs] = await Promise.allSettled([fetch(API + '/store/config').then((r) => r.json()), api('/admin/credit-packs')]);
@@ -3372,7 +3377,7 @@
     return `
       <article class="card plan ${p.isActive ? '' : 'off'}" id="plan-${esc(p.id)}">
         <div class="top">
-          ${p.isRecommended ? `<span class="pill pill-green plain">★ Recommended</span>` : ''}${p.badge ? `<span class="pill pill-gold plain">${esc(p.badge)}</span>` : !p.isRecommended ? '<span></span>' : ''}
+          ${p.isRecommended ? `<span class="pill pill-green plain">★ Top pick</span>` : ''}${p.badge ? `<span class="pill pill-gold plain">${esc(p.badge)}</span>` : !p.isRecommended ? '<span></span>' : ''}
           <label class="toggle" title="${p.isActive ? 'On sale in the app — click to hide' : 'Hidden — click to sell'}">
             <input type="checkbox" role="switch" aria-label="On sale: ${esc(p.name)}" ${p.isActive ? 'checked' : ''} onchange="togglePlan(${js(p.id)}, this)">
             <span class="track"></span>
@@ -3385,7 +3390,7 @@
           <span class="mono" title="Google Play product ID">${esc(p.productId)}</span>
           <span>${plural(p.purchases || 0, 'sale')}</span>
         </div>
-        <div class="play-price-row" id="price-${esc(p.id)}"><span class="hint">Play price: loading…</span></div>
+        <div class="play-price-row" id="price-${esc(p.id)}"></div>
         <div class="acts">
           <button class="btn btn-secondary btn-xs" style="flex:1" onclick="openPlanModal(${js(p.id)})">${ic('edit')}Edit</button>
           <button class="btn btn-danger-soft btn-icon" style="--h:28px" title="Delete plan" aria-label="Delete ${esc(p.name)}" onclick="deletePlan(${js(p.id)})">${ic('trash')}</button>
@@ -3393,11 +3398,42 @@
       </article>`;
   }
 
+  function renderRecommendSelect() {
+    const sel = $('recommendSelect');
+    if (!sel) return;
+    const current = plansCache.find((p) => p.isRecommended);
+    sel.innerHTML = `<option value="">None</option>` + plansCache.map((p) =>
+      `<option value="${esc(p.id)}" ${p.isRecommended ? 'selected' : ''}>${esc(p.name)} (${fmt(p.credits)} credits)</option>`
+    ).join('');
+  }
+
+  async function setRecommended(id) {
+    const sel = $('recommendSelect');
+    try {
+      if (id) {
+        const res = await api('/admin/credit-packs/' + id, { method: 'PATCH', body: JSON.stringify({ isRecommended: true }) });
+        plansCache = plansCache.map((p) => ({ ...p, isRecommended: p.id === id }));
+      } else {
+        const prev = plansCache.find((p) => p.isRecommended);
+        if (prev) {
+          await api('/admin/credit-packs/' + prev.id, { method: 'PATCH', body: JSON.stringify({ isRecommended: false }) });
+          plansCache = plansCache.map((p) => ({ ...p, isRecommended: false }));
+        }
+      }
+      renderPlans();
+      toast(id ? 'Recommended plan updated' : 'No plan is recommended');
+    } catch (err) {
+      toast(err.message, 'error');
+      renderRecommendSelect();
+    }
+  }
+
   function renderPlans() {
     const grid = $('plansGrid');
     if (!grid) return;
     grid.innerHTML = plansCache.map(planCardHtml).join('') + `
       <button class="card plan plan-new" onclick="openPlanModal()">${ic('plus')}<strong>New plan</strong><span class="hint">Add a credit pack</span></button>`;
+    renderRecommendSelect();
   }
 
   async function togglePlan(id, input) {
@@ -3458,13 +3494,6 @@
               </select>
             </div>
           </div>
-          <div class="field">
-            <label class="toggle-inline">
-              <input type="checkbox" id="planRecommended" ${p?.isRecommended ? 'checked' : ''}>
-              <span>Pre-selected / Recommended plan</span>
-            </label>
-            <span class="hint">Only one plan can be recommended. Setting this clears it from the other plan.</span>
-          </div>
           <div id="planError" class="form-error" role="alert"></div>
         </div>
         <div class="modal-actions">
@@ -3483,7 +3512,6 @@
       description: $('planDesc').value.trim() || null,
       displayOrder: parseInt($('planOrder').value) || 0,
       isActive: $('planActive').value === 'true',
-      isRecommended: $('planRecommended').checked,
     };
     const product = $('planProduct');
     if (!product.readOnly) body.productId = product.value.trim().toLowerCase();
@@ -3529,23 +3557,29 @@
   // ─── Play prices ───────────────────────────────────────────────────────────
 
   async function loadPlayPrices() {
+    let anyFailed = false;
     for (const p of plansCache) {
       const el = $('price-' + p.id);
       if (!el) continue;
+      if (anyFailed) { el.innerHTML = ''; continue; }
       try {
         const res = await api('/admin/credit-packs/' + p.id + '/play-price');
         const d = res.data;
-        if (d.error) { el.innerHTML = `<span class="hint" style="color:var(--c-warn)">${esc(d.error)}</span>`; continue; }
+        if (d.error) {
+          el.innerHTML = `<span class="hint" style="color:var(--c-muted)">${esc(d.error)}</span>`;
+          if (d.code === 'not_configured' || d.code === 'permission_denied') { anyFailed = true; }
+          continue;
+        }
         const inr = d.inrPrice;
         if (inr) {
-          el.innerHTML = `<span class="play-price" title="Price in India (INR) on Google Play">${esc(inr.currencyCode)} ${inr.price}</span>
+          el.innerHTML = `<span class="play-price" title="Price in India (INR) on Google Play">₹${inr.price}</span>
             <button class="btn btn-secondary btn-xs" style="padding:2px 8px;font-size:11px" onclick="openPriceModal(${js(p.id)}, ${js(p.productId)}, ${js(inr.price)})">${ic('edit')}Edit price</button>`;
         } else {
-          el.innerHTML = `<span class="hint">No price set on Play</span>
-            <button class="btn btn-secondary btn-xs" style="padding:2px 8px;font-size:11px" onclick="openPriceModal(${js(p.id)}, ${js(p.productId)}, 0)">${ic('edit')}Set price</button>`;
+          el.innerHTML = `<span class="hint">No price on Play yet</span>`;
         }
       } catch (err) {
-        el.innerHTML = `<span class="hint" style="color:var(--c-danger)">${esc(err.message)}</span>`;
+        el.innerHTML = '';
+        anyFailed = true;
       }
     }
   }
