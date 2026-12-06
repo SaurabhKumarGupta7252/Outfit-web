@@ -6,6 +6,8 @@ const defaults = {
   generation_cost: { credits: 2 },
   free_grant_limits: { maxGrantsPerIpPerDay: 3 },
   generation_limits: { timeoutMinutes: 10, maxUploadBytes: 10 * 1024 * 1024 },
+  app_version: { minVersion: '1.0.0', latestVersion: '1.0.0' },
+  maintenance: { enabled: false, message: 'We are upgrading. Back shortly.' },
 };
 
 const cacheTtlMs = 30 * 1000;

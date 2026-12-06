@@ -8,6 +8,7 @@ import { config } from './config/env.js';
 import { db } from './db/index.js';
 import { requestLogger } from './logger.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
+import { appMeta, maintenance } from './middleware/app-meta.js';
 import { globalLimiter } from './middleware/rate-limit.js';
 import adminRouter from './modules/admin/admin.routes.js';
 import authRouter from './modules/auth/auth.routes.js';
@@ -40,10 +41,17 @@ export function createApp() {
   app.use(requestLogger);
 
   // Liveness: confirms the process is running. Independent of external services.
-  app.get('/health', (_req, res) => {
+  // Includes maintenance flag so the mobile app can tell when maintenance ends.
+  app.get('/health', async (_req, res) => {
+    let maintenance = false;
+    try {
+      const { getSetting } = await import('./services/settings.js');
+      maintenance = (await getSetting('maintenance')).enabled === true;
+    } catch { /* DB may be down — report healthy, maintenance unknown */ }
     res.status(200).json({
       status: 'ok',
       message: 'Server is healthy',
+      maintenance,
     });
   });
 
@@ -80,6 +88,8 @@ export function createApp() {
 
   const api = express.Router();
   api.use(globalLimiter);
+  api.use(maintenance());
+  api.use(appMeta());
   api.use('/auth', authRouter);
   api.use('/users', usersRouter);
   api.use('/devices', devicesRouter);

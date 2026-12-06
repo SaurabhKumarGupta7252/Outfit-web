@@ -2407,6 +2407,33 @@
         </div>
         <div id="unclaimedBody">${skeletonLines(2)}</div>
       </section>
+      <section class="card setting" style="grid-template-columns:1fr">
+        <div style="display:flex;gap:14px;align-items:flex-start">
+          <span class="well" style="width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent);flex:none">${ic('upload')}</span>
+          <div><h3>App version control</h3><p>Force update when below <em>Min version</em>; soft update prompt when below <em>Latest version</em>.</p></div>
+        </div>
+        <form class="ctl" onsubmit="event.preventDefault(); saveVersionSettings(event.submitter)" style="flex-wrap:wrap;gap:10px">
+          <label style="display:flex;align-items:center;gap:6px;font-size:.88rem"><span class="muted">Min</span>
+            <input type="text" id="setMinVersion" value="${esc(settingsCache.app_version?.minVersion || '1.0.0')}" placeholder="1.0.0" style="width:90px;text-align:center" pattern="\\d+\\.\\d+\\.\\d+">
+          </label>
+          <label style="display:flex;align-items:center;gap:6px;font-size:.88rem"><span class="muted">Latest</span>
+            <input type="text" id="setLatestVersion" value="${esc(settingsCache.app_version?.latestVersion || '1.0.0')}" placeholder="1.0.0" style="width:90px;text-align:center" pattern="\\d+\\.\\d+\\.\\d+">
+          </label>
+          <button type="submit" class="btn btn-primary btn-sm">Save</button>
+        </form>
+      </section>
+
+      <section class="card setting" style="grid-template-columns:1fr">
+        <div style="display:flex;gap:14px;align-items:flex-start">
+          <span class="well" style="width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--danger-bg);color:var(--danger);flex:none">${ic('alert')}</span>
+          <div><h3>Maintenance mode</h3><p>When enabled, all API requests return 503. The admin panel stays accessible.</p></div>
+        </div>
+        <form class="ctl" onsubmit="event.preventDefault(); saveMaintenanceSettings(event.submitter)" style="flex-wrap:wrap;gap:10px">
+          <label class="toggle" style="flex:none"><input type="checkbox" id="setMaintenance" ${settingsCache.maintenance?.enabled ? 'checked' : ''}><span class="slider"></span></label>
+          <input type="text" id="setMaintenanceMsg" value="${esc(settingsCache.maintenance?.message || 'We are upgrading. Back shortly.')}" placeholder="Downtime message" style="flex:1;min-width:140px">
+          <button type="submit" class="btn btn-primary btn-sm">Save</button>
+        </form>
+      </section>
     `;
     loadUnclaimedPreview();
   }
@@ -2498,6 +2525,20 @@
         loadUnclaimedPreview();
       } catch (err) { toast(err.message, 'error'); }
     });
+  }
+
+  async function saveVersionSettings(btn) {
+    const min = $('setMinVersion').value.trim();
+    const latest = $('setLatestVersion').value.trim();
+    const re = /^\d+\.\d+\.\d+$/;
+    if (!re.test(min) || !re.test(latest)) { toast('Enter valid versions like 1.2.3', 'error'); return; }
+    await busy(btn, () => saveSetting('app_version', { minVersion: min, latestVersion: latest }));
+  }
+
+  async function saveMaintenanceSettings(btn) {
+    const enabled = $('setMaintenance').checked;
+    const message = $('setMaintenanceMsg').value.trim() || 'We are upgrading. Back shortly.';
+    await busy(btn, () => saveSetting('maintenance', { enabled, message }));
   }
 
   async function saveSetting(key, value) {
