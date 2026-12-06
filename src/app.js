@@ -8,6 +8,7 @@ import { config } from './config/env.js';
 import { db } from './db/index.js';
 import { requestLogger } from './logger.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
+import { appMeta, maintenance } from './middleware/app-meta.js';
 import { globalLimiter } from './middleware/rate-limit.js';
 import adminRouter from './modules/admin/admin.routes.js';
 import authRouter from './modules/auth/auth.routes.js';
@@ -80,6 +81,8 @@ export function createApp() {
 
   const api = express.Router();
   api.use(globalLimiter);
+  api.use(maintenance());
+  api.use(appMeta());
   api.use('/auth', authRouter);
   api.use('/users', usersRouter);
   api.use('/devices', devicesRouter);

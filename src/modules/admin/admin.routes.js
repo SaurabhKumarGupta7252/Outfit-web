@@ -574,12 +574,24 @@ const EDITABLE_SETTINGS = {
   free_credits: z.object({ amount: z.number().int().min(0).max(100000) }),
   generation_cost: z.object({ credits: z.number().int().min(1).max(10000) }),
   free_grant_limits: z.object({ maxGrantsPerIpPerDay: z.number().int().min(0).max(1000) }),
+  app_version: z.object({
+    minVersion: z.string().regex(/^\d+\.\d+\.\d+$/, 'Must be semver like 1.2.3'),
+    latestVersion: z.string().regex(/^\d+\.\d+\.\d+$/, 'Must be semver like 1.2.3'),
+  }),
+  maintenance: z.object({
+    enabled: z.boolean(),
+    message: z.string().max(200).optional(),
+  }),
 };
 
 adminRouter.get('/settings', async (_req, res) => {
   const { rows } = await query('SELECT setting_key, setting_value FROM app_settings');
   const stored = Object.fromEntries(rows.map((r) => [r.setting_key, r.setting_value]));
-  const defaults = { free_credits: { amount: 25 }, generation_cost: { credits: 2 }, free_grant_limits: { maxGrantsPerIpPerDay: 3 } };
+  const defaults = {
+    free_credits: { amount: 25 }, generation_cost: { credits: 2 }, free_grant_limits: { maxGrantsPerIpPerDay: 3 },
+    app_version: { minVersion: '1.0.0', latestVersion: '1.0.0' },
+    maintenance: { enabled: false, message: 'We are upgrading. Back shortly.' },
+  };
   const merged = Object.fromEntries(
     Object.keys(defaults).map((k) => [k, { ...defaults[k], ...stored[k] }]),
   );

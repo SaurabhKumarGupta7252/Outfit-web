@@ -3,7 +3,8 @@
 //   failure: { success: false, error: { code, message, details? } }
 export function ok(res, data = null, { status = 200, meta } = {}) {
   const body = { success: true, data };
-  if (meta) body.meta = meta;
+  const merged = { ...res.locals?.appMeta, ...meta };
+  if (Object.keys(merged).length) body.meta = merged;
   return res.status(status).json(body);
 }
 
