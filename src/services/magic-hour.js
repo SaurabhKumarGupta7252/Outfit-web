@@ -93,6 +93,10 @@ export async function createClothesChange({ personFilePath, garmentFilePath, gar
   return { id: result.id, creditsCharged: Number.isInteger(result.credits_charged) ? result.credits_charged : null };
 }
 
+export async function getAccount() {
+  return request('GET', '/v1/account');
+}
+
 // status is one of: draft, queued, rendering, complete, error, canceled.
 export async function getImageProject(id) {
   const result = await request('GET', `/v1/image-projects/${encodeURIComponent(id)}`);

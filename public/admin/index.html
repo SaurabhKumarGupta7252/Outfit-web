@@ -2383,6 +2383,18 @@
     if (!$('settingsWrap')) return;
 
     $('settingsWrap').innerHTML = `
+      <section class="card setting" style="grid-template-columns:1fr" id="mhAccountCard">
+        <div style="display:flex;gap:14px;align-items:flex-start">
+          <span class="well" style="width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--gold-soft);color:var(--gold-ink);flex:none">${ic('sparkle')}</span>
+          <div style="flex:1">
+            <h3>Magic Hour Account</h3>
+            <p>AI generation provider — credits consumed per outfit generation.</p>
+          </div>
+          <button class="btn btn-secondary btn-sm" onclick="loadMagicHourAccount()" title="Refresh">${ic('history')}</button>
+        </div>
+        <div id="mhAccountBody">${skeletonLines(2)}</div>
+      </section>
+
       ${SETTING_FIELDS.map((f) => `
         <section class="card setting">
           <div style="display:flex;gap:14px;align-items:flex-start">
@@ -2436,6 +2448,7 @@
       </section>
     `;
     loadUnclaimedPreview();
+    loadMagicHourAccount();
   }
 
   function stepSetting(id, d) {
@@ -2525,6 +2538,40 @@
         loadUnclaimedPreview();
       } catch (err) { toast(err.message, 'error'); }
     });
+  }
+
+  async function loadMagicHourAccount() {
+    const el = $('mhAccountBody');
+    if (!el) return;
+    el.innerHTML = skeletonLines(2);
+    try {
+      const res = await api('/admin/magic-hour-account');
+      if (!$('mhAccountBody')) return;
+      if (res.data.error) { el.innerHTML = errorBox(res.data.error); return; }
+      const a = res.data.account;
+      const tierColors = { free: 'var(--muted)', creator: 'var(--accent)', pro: 'var(--gold-ink)', business: 'var(--success)' };
+      const tierColor = tierColors[a.tier] || 'var(--muted)';
+      const sub = a.subscription;
+      const renewDate = sub?.current_period_end ? new Date(sub.current_period_end).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+      const price = sub?.price ? (sub.price.amount / 100).toFixed(0) : '—';
+      const currency = sub?.price?.currency?.toUpperCase() || '';
+      const autoReload = a.auto_reload?.status || 'disabled';
+      el.innerHTML = `
+        <div class="mini-stats">
+          <div class="mini accent"><div class="v">${fmt(a.credits)}</div><div class="l">Credits available</div></div>
+          <div class="mini"><div class="v" style="color:${tierColor};text-transform:capitalize">${esc(a.tier)}</div><div class="l">Plan tier</div></div>
+          <div class="mini"><div class="v">${sub ? esc(sub.name || a.tier) : 'None'}</div><div class="l">Subscription</div></div>
+          <div class="mini"><div class="v">${sub?.status === 'active' ? '<span style="color:var(--success)">Active</span>' : sub?.status === 'past_due' ? '<span style="color:var(--danger)">Past due</span>' : '—'}</div><div class="l">Status</div></div>
+        </div>
+        <div class="mini-stats" style="margin-top:8px">
+          <div class="mini"><div class="v">${price !== '—' ? currency + ' ' + price : '—'}</div><div class="l">Price / ${esc(sub?.billing_interval || 'month')}</div></div>
+          <div class="mini"><div class="v">${renewDate}</div><div class="l">Renews on</div></div>
+          <div class="mini"><div class="v" style="text-transform:capitalize">${esc(autoReload.replace(/_/g, ' '))}</div><div class="l">Auto-reload</div></div>
+          ${sub?.cancel_at_period_end ? '<div class="mini"><div class="v" style="color:var(--danger)">Yes</div><div class="l">Cancels at period end</div></div>' : ''}
+        </div>`;
+    } catch (err) {
+      if ($('mhAccountBody')) $('mhAccountBody').innerHTML = errorBox(err.message);
+    }
   }
 
   async function saveVersionSettings(btn) {
