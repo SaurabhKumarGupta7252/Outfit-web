@@ -30,6 +30,7 @@ export const packFields = {
   badge: z.string().trim().max(24).nullable().optional().transform((v) => v || null),
   description: z.string().trim().max(120).nullable().optional().transform((v) => v || null),
   isActive: z.boolean().optional(),
+  isRecommended: z.boolean().optional(),
   displayOrder: z.number().int().min(0).max(100000).optional(),
 };
 
@@ -76,6 +77,7 @@ export function presentPack(row) {
     badge: row.badge ?? null,
     description: row.description ?? null,
     isActive: row.is_active,
+    isRecommended: row.is_recommended ?? false,
     displayOrder: row.display_order,
     purchases: row.purchase_count ?? undefined,
   };
@@ -125,7 +127,7 @@ export async function adminListPacks() {
   return rows.map(presentPack);
 }
 
-const packColumns = { productId: 'product_id', name: 'package_name', credits: 'credits', badge: 'badge', description: 'description', isActive: 'is_active', displayOrder: 'display_order' };
+const packColumns = { productId: 'product_id', name: 'package_name', credits: 'credits', badge: 'badge', description: 'description', isActive: 'is_active', isRecommended: 'is_recommended', displayOrder: 'display_order' };
 
 async function runPack(sql, params) {
   try {
@@ -149,6 +151,9 @@ export async function createPack(body) {
 export async function updatePack(id, body) {
   const entries = Object.entries(body).filter(([, v]) => v !== undefined);
   if (!entries.length) throw badRequest('Nothing to update.');
+  if (body.isRecommended === true) {
+    await query(`UPDATE credit_packages SET is_recommended = false, updated_at = now() WHERE is_recommended AND id <> $1`, [id]);
+  }
   const { rows: [row] } = await runPack(
     `UPDATE credit_packages SET ${entries.map(([k], i) => `${packColumns[k]} = $${i + 2}`).join(', ')}, updated_at = now()
       WHERE id = $1 RETURNING *`,
@@ -164,6 +169,81 @@ export async function deletePack(id) {
   if (used) throw conflict('This plan has purchases, so it can only be switched off, not deleted.', 'PLAN_IN_USE');
   const { rowCount } = await query('DELETE FROM credit_packages WHERE id = $1', [id]);
   if (!rowCount) throw notFound('Plan not found.');
+}
+
+// ─── Play product price management ──────────────────────────────────────────
+
+function moneyToNumber(money) {
+  if (!money) return null;
+  return Number(money.units || 0) + Number(money.nanos || 0) / 1e9;
+}
+
+function numberToMoney(amount, currencyCode) {
+  const units = Math.floor(amount);
+  const nanos = Math.round((amount - units) * 1e9);
+  return { currencyCode, units: String(units), nanos };
+}
+
+function extractPrice(product, regionCode = 'IN') {
+  for (const opt of product.purchaseOptions || []) {
+    if (!opt.buyOption) continue;
+    for (const cfg of opt.regionalPricingAndAvailabilityConfigs || []) {
+      if (cfg.regionCode === regionCode && cfg.price) {
+        return { purchaseOptionId: opt.purchaseOptionId, state: opt.state, regionCode, currencyCode: cfg.price.currencyCode, price: moneyToNumber(cfg.price), availability: cfg.availability };
+      }
+    }
+  }
+  return null;
+}
+
+export async function getPlayPrice(productId) {
+  const product = await play.getOneTimeProduct(productId);
+  const inr = extractPrice(product, 'IN');
+  const regions = [];
+  for (const opt of product.purchaseOptions || []) {
+    if (!opt.buyOption) continue;
+    for (const cfg of opt.regionalPricingAndAvailabilityConfigs || []) {
+      if (cfg.price) regions.push({ regionCode: cfg.regionCode, currencyCode: cfg.price.currencyCode, price: moneyToNumber(cfg.price), availability: cfg.availability });
+    }
+  }
+  return { productId, inrPrice: inr, regions, raw: product };
+}
+
+export async function updatePlayPrice(productId, priceINR) {
+  const product = await play.getOneTimeProduct(productId);
+  const regionsVersion = product.regionsVersion?.version;
+  if (!regionsVersion) throw new play.PlayError('Could not read the regions version from the product. The product may not exist or is not set up correctly.', { code: 'play_error' });
+
+  const buyOption = (product.purchaseOptions || []).find((o) => o.buyOption);
+  if (!buyOption) throw new play.PlayError('This product has no buy option in Google Play. Create it in Play Console first.', { code: 'play_error' });
+
+  const baseMoney = numberToMoney(priceINR, 'INR');
+  const converted = await play.convertRegionPrices(baseMoney);
+
+  const configs = [];
+  configs.push({ regionCode: 'IN', price: baseMoney, availability: 'AVAILABLE' });
+  for (const [code, entry] of Object.entries(converted.convertedRegionPrices || {})) {
+    if (code === 'IN') continue;
+    configs.push({ regionCode: code, price: entry.price, availability: 'AVAILABLE' });
+  }
+
+  const patchBody = {
+    packageName: product.packageName,
+    productId: product.productId,
+    purchaseOptions: product.purchaseOptions.map((opt) => {
+      if (opt.purchaseOptionId !== buyOption.purchaseOptionId) return opt;
+      return { ...opt, regionalPricingAndAvailabilityConfigs: configs };
+    }),
+  };
+
+  const updated = await play.patchOneTimeProduct(productId, patchBody, {
+    updateMask: 'purchaseOptions',
+    regionsVersion,
+    latencyTolerance: 'PRODUCT_UPDATE_LATENCY_TOLERANCE_LATENCY_TOLERANT',
+  });
+
+  const inr = extractPrice(updated, 'IN');
+  return { productId, inrPrice: inr, regionsUpdated: configs.length };
 }
 
 // ─── Verifying and crediting ─────────────────────────────────────────────────

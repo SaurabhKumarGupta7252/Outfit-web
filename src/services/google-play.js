@@ -68,15 +68,21 @@ async function accessToken() {
   return cachedToken.value;
 }
 
-async function playGet(path) {
+async function playRequest(path, { method = 'GET', body, query: qs } = {}) {
   const token = await accessToken();
-  const response = await fetch(`${API}/${encodeURIComponent(config.googlePlay.packageName)}${path}`, {
+  let url = `${API}/${encodeURIComponent(config.googlePlay.packageName)}${path}`;
+  if (qs) { const p = new URLSearchParams(qs); url += `?${p}`; }
+  const opts = {
+    method,
     headers: { authorization: `Bearer ${token}`, accept: 'application/json' },
     signal: AbortSignal.timeout(20000),
-  }).catch((error) => { throw new PlayError(`Google Play request failed: ${error.name}`, { code: 'network_error' }); });
-  const body = await response.json().catch(() => ({}));
-  if (response.ok) return body;
-  const message = body?.error?.message || `Google Play responded with ${response.status}.`;
+  };
+  if (body) { opts.body = JSON.stringify(body); opts.headers['content-type'] = 'application/json'; }
+  const response = await fetch(url, opts)
+    .catch((error) => { throw new PlayError(`Google Play request failed: ${error.name}`, { code: 'network_error' }); });
+  const json = await response.json().catch(() => ({}));
+  if (response.ok) return json;
+  const message = json?.error?.message || `Google Play responded with ${response.status}.`;
   if (response.status === 404 || response.status === 410 || response.status === 400) {
     throw new PlayError(message, { status: response.status, code: 'invalid_token' });
   }
@@ -85,6 +91,8 @@ async function playGet(path) {
   }
   throw new PlayError(message, { status: response.status, code: 'play_error' });
 }
+
+async function playGet(path) { return playRequest(path); }
 
 /** One in-app (one-time) purchase. */
 export function getProductPurchase(productId, purchaseToken) {
@@ -107,4 +115,25 @@ export async function listVoidedPurchases(startTimeMillis) {
 
 export function isPlayConfigured() {
   return Boolean(config.googlePlay.packageName && process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON);
+}
+
+// ─── One-time product management (monetization.onetimeproducts) ─────────────
+
+/** Reads an in-app product from Google Play. */
+export function getOneTimeProduct(productId) {
+  return playRequest(`/onetimeproducts/${encodeURIComponent(productId)}`);
+}
+
+/** Updates an in-app product on Google Play with the given field mask. */
+export function patchOneTimeProduct(productId, product, { updateMask, regionsVersion, latencyTolerance } = {}) {
+  const qs = {};
+  if (updateMask) qs.updateMask = updateMask;
+  if (regionsVersion) qs['regionsVersion.version'] = regionsVersion;
+  if (latencyTolerance) qs.latencyTolerance = latencyTolerance;
+  return playRequest(`/onetimeproducts/${encodeURIComponent(productId)}`, { method: 'PATCH', body: product, query: qs });
+}
+
+/** Converts a base price (Money) into region-specific prices. */
+export function convertRegionPrices(price) {
+  return playRequest('/pricing:convertRegionPrices', { method: 'POST', body: { price } });
 }

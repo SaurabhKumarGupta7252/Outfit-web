@@ -23,6 +23,7 @@ storeRouter.get('/products', async (_req, res) => {
       credits: p.credits,
       badge: p.badge,
       description: p.description,
+      isRecommended: p.isRecommended,
       displayOrder: p.displayOrder,
     })),
   });

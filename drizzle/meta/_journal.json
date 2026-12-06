@@ -78,6 +78,13 @@
       "when": 1796480000000,
       "tag": "0011_play_purchases",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796490000000,
+      "tag": "0012_pack_recommended",
+      "breakpoints": true
     }
   ]
 }
