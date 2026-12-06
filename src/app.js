@@ -41,10 +41,17 @@ export function createApp() {
   app.use(requestLogger);
 
   // Liveness: confirms the process is running. Independent of external services.
-  app.get('/health', (_req, res) => {
+  // Includes maintenance flag so the mobile app can tell when maintenance ends.
+  app.get('/health', async (_req, res) => {
+    let maintenance = false;
+    try {
+      const { getSetting } = await import('./services/settings.js');
+      maintenance = (await getSetting('maintenance')).enabled === true;
+    } catch { /* DB may be down — report healthy, maintenance unknown */ }
     res.status(200).json({
       status: 'ok',
       message: 'Server is healthy',
+      maintenance,
     });
   });
 
