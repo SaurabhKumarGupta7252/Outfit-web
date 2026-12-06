@@ -93,7 +93,8 @@ adminRouter.get('/credit-packs/:id/play-price', validate({ params: uuidParams })
   try {
     ok(res, await purchases.getPlayPrice(pack.product_id));
   } catch (err) {
-    ok(res, { error: err.message, code: err.code || 'play_error' }, { status: err.status || 502 });
+    const s = err.status && err.status >= 400 && err.status < 500 && err.status !== 401 && err.status !== 403 ? err.status : 502;
+    ok(res, { error: err.message, code: err.code || 'play_error' }, { status: s });
   }
 });
 
@@ -106,7 +107,8 @@ adminRouter.patch('/credit-packs/:id/play-price', validate({
   try {
     ok(res, await purchases.updatePlayPrice(pack.product_id, req.valid.body.priceINR));
   } catch (err) {
-    ok(res, { error: err.message, code: err.code || 'play_error' }, { status: err.status || 502 });
+    const s = err.status && err.status >= 400 && err.status < 500 && err.status !== 401 && err.status !== 403 ? err.status : 502;
+    ok(res, { error: err.message, code: err.code || 'play_error' }, { status: s });
   }
 });
 
