@@ -489,6 +489,10 @@
     .plan .desc { font-size: 13px; color: var(--muted); margin: 0; min-height: 18px; }
     .plan .meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--hair); padding-top: 10px; margin-top: auto; }
     .plan .acts { display: flex; gap: 6px; }
+    .toggle-inline { display: flex; align-items: center; gap: 10px; cursor: pointer; font-weight: 500; }
+    .toggle-inline input { width: 18px; height: 18px; accent-color: var(--accent); }
+    .play-price-row { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 6px 0 2px; }
+    .play-price { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--accent); }
     .plan-new { border: 2px dashed var(--line-strong); background: transparent; box-shadow: none; align-items: center; justify-content: center; text-align: center; cursor: pointer; min-height: 200px; color: var(--muted); }
     .plan-new:hover { border-color: var(--accent-bright); color: var(--accent); background: #F3F8F3; }
     .badge-presets { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
@@ -3361,13 +3365,14 @@
     if (packs.status === 'rejected') { $('plansGrid').outerHTML = errorBox(packs.reason.message); return; }
     plansCache = packs.value.data.packs;
     renderPlans();
+    if (enabled) loadPlayPrices();
   }
 
   function planCardHtml(p) {
     return `
       <article class="card plan ${p.isActive ? '' : 'off'}" id="plan-${esc(p.id)}">
         <div class="top">
-          ${p.badge ? `<span class="pill pill-gold plain">${esc(p.badge)}</span>` : '<span></span>'}
+          ${p.isRecommended ? `<span class="pill pill-green plain">★ Recommended</span>` : ''}${p.badge ? `<span class="pill pill-gold plain">${esc(p.badge)}</span>` : !p.isRecommended ? '<span></span>' : ''}
           <label class="toggle" title="${p.isActive ? 'On sale in the app — click to hide' : 'Hidden — click to sell'}">
             <input type="checkbox" role="switch" aria-label="On sale: ${esc(p.name)}" ${p.isActive ? 'checked' : ''} onchange="togglePlan(${js(p.id)}, this)">
             <span class="track"></span>
@@ -3380,6 +3385,7 @@
           <span class="mono" title="Google Play product ID">${esc(p.productId)}</span>
           <span>${plural(p.purchases || 0, 'sale')}</span>
         </div>
+        <div class="play-price-row" id="price-${esc(p.id)}"><span class="hint">Play price: loading…</span></div>
         <div class="acts">
           <button class="btn btn-secondary btn-xs" style="flex:1" onclick="openPlanModal(${js(p.id)})">${ic('edit')}Edit</button>
           <button class="btn btn-danger-soft btn-icon" style="--h:28px" title="Delete plan" aria-label="Delete ${esc(p.name)}" onclick="deletePlan(${js(p.id)})">${ic('trash')}</button>
@@ -3452,6 +3458,13 @@
               </select>
             </div>
           </div>
+          <div class="field">
+            <label class="toggle-inline">
+              <input type="checkbox" id="planRecommended" ${p?.isRecommended ? 'checked' : ''}>
+              <span>Pre-selected / Recommended plan</span>
+            </label>
+            <span class="hint">Only one plan can be recommended. Setting this clears it from the other plan.</span>
+          </div>
           <div id="planError" class="form-error" role="alert"></div>
         </div>
         <div class="modal-actions">
@@ -3470,6 +3483,7 @@
       description: $('planDesc').value.trim() || null,
       displayOrder: parseInt($('planOrder').value) || 0,
       isActive: $('planActive').value === 'true',
+      isRecommended: $('planRecommended').checked,
     };
     const product = $('planProduct');
     if (!product.readOnly) body.productId = product.value.trim().toLowerCase();
@@ -3510,6 +3524,68 @@
       }
       renderPlans();
     } catch (err) { toast(err.message, 'error'); }
+  }
+
+  // ─── Play prices ───────────────────────────────────────────────────────────
+
+  async function loadPlayPrices() {
+    for (const p of plansCache) {
+      const el = $('price-' + p.id);
+      if (!el) continue;
+      try {
+        const res = await api('/admin/credit-packs/' + p.id + '/play-price');
+        const d = res.data;
+        if (d.error) { el.innerHTML = `<span class="hint" style="color:var(--c-warn)">${esc(d.error)}</span>`; continue; }
+        const inr = d.inrPrice;
+        if (inr) {
+          el.innerHTML = `<span class="play-price" title="Price in India (INR) on Google Play">${esc(inr.currencyCode)} ${inr.price}</span>
+            <button class="btn btn-secondary btn-xs" style="padding:2px 8px;font-size:11px" onclick="openPriceModal(${js(p.id)}, ${js(p.productId)}, ${js(inr.price)})">${ic('edit')}Edit price</button>`;
+        } else {
+          el.innerHTML = `<span class="hint">No price set on Play</span>
+            <button class="btn btn-secondary btn-xs" style="padding:2px 8px;font-size:11px" onclick="openPriceModal(${js(p.id)}, ${js(p.productId)}, 0)">${ic('edit')}Set price</button>`;
+        }
+      } catch (err) {
+        el.innerHTML = `<span class="hint" style="color:var(--c-danger)">${esc(err.message)}</span>`;
+      }
+    }
+  }
+
+  function openPriceModal(packId, productId, currentPrice) {
+    openModal(`
+      <form onsubmit="event.preventDefault(); savePlayPrice(${js(packId)}, event.submitter)">
+        ${modalHead('Edit Play price', esc(productId), 'bag')}
+        <div class="modal-body">
+          <p class="hint" style="margin-bottom:12px">Change the INR price for this product on Google Play. All other regional prices are auto-converted from INR.</p>
+          <div class="field">
+            <label for="priceINR">Price in INR (₹)</label>
+            <input class="input input-num" type="number" id="priceINR" min="1" max="100000" step="1" required value="${currentPrice || ''}">
+            <span class="hint">The user pays this amount (before Google's commission and GST). Google may round to the nearest allowed price tier.</span>
+          </div>
+          <div id="priceError" class="form-error" role="alert"></div>
+          <div id="priceNote" class="hint" style="margin-top:8px"></div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" onclick="closeTopModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary">Update on Google Play</button>
+        </div>
+      </form>`);
+  }
+
+  async function savePlayPrice(packId, btn) {
+    const price = parseInt($('priceINR').value);
+    $('priceError').textContent = '';
+    if (!(price >= 1)) { $('priceError').textContent = 'Enter a valid price.'; return; }
+    $('priceNote').textContent = 'Updating price on Google Play… this may take a moment.';
+    await busy(btn, async () => {
+      try {
+        const res = await api('/admin/credit-packs/' + packId + '/play-price', { method: 'PATCH', body: JSON.stringify({ priceINR: price }) });
+        const d = res.data;
+        if (d.error) { $('priceError').textContent = d.error; $('priceNote').textContent = ''; return; }
+        closeModal();
+        toast(`Price updated to ₹${price} on Google Play (${d.regionsUpdated} regions)`);
+        loadPlayPrices();
+      } catch (err) { $('priceError').textContent = err.message; $('priceNote').textContent = ''; }
+    });
   }
 
   // ─── Purchases ──────────────────────────────────────────────────────────────

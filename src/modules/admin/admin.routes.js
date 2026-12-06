@@ -87,6 +87,29 @@ adminRouter.delete('/credit-packs/:id', validate({ params: uuidParams }), async 
   ok(res, { deleted: true });
 });
 
+adminRouter.get('/credit-packs/:id/play-price', validate({ params: uuidParams }), async (req, res) => {
+  const { rows: [pack] } = await query('SELECT product_id FROM credit_packages WHERE id = $1', [req.valid.params.id]);
+  if (!pack) return ok(res, { error: 'Plan not found.' }, { status: 404 });
+  try {
+    ok(res, await purchases.getPlayPrice(pack.product_id));
+  } catch (err) {
+    ok(res, { error: err.message, code: err.code || 'play_error' }, { status: err.status || 502 });
+  }
+});
+
+adminRouter.patch('/credit-packs/:id/play-price', validate({
+  params: uuidParams,
+  body: z.object({ priceINR: z.number().min(1).max(100000) }).strict(),
+}), async (req, res) => {
+  const { rows: [pack] } = await query('SELECT product_id FROM credit_packages WHERE id = $1', [req.valid.params.id]);
+  if (!pack) return ok(res, { error: 'Plan not found.' }, { status: 404 });
+  try {
+    ok(res, await purchases.updatePlayPrice(pack.product_id, req.valid.body.priceINR));
+  } catch (err) {
+    ok(res, { error: err.message, code: err.code || 'play_error' }, { status: err.status || 502 });
+  }
+});
+
 adminRouter.get('/purchases', validate({ query: purchases.adminPurchaseQuery }), async (req, res) => {
   const q = req.valid.query;
   const result = await purchases.adminListPurchases(q);
