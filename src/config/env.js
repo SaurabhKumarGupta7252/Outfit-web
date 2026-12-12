@@ -41,4 +41,8 @@ export const config = {
     requestTimeoutMs: int('MAGIC_HOUR_REQUEST_TIMEOUT_MS', 30000),
     pollIntervalMs: int('GENERATION_POLL_INTERVAL_MS', 4000),
   },
+  firebase: {
+    configured: Boolean(process.env.FIREBASE_SERVICE_ACCOUNT_JSON),
+    serviceAccountJson: process.env.FIREBASE_SERVICE_ACCOUNT_JSON || '{}',
+  },
 };

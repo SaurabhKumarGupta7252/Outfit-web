@@ -4087,14 +4087,23 @@
             <th>Title</th>
             <th>Target</th>
             <th>Status</th>
+            <th>Delivery</th>
             <th>Sent</th>
             <th></th>
           </tr></thead>
-          <tbody>${list.map((n) => `
+          <tbody>${list.map((n) => {
+            const d = n.delivery || {};
+            const deliveryHtml = n.status !== 'sent' ? '<span class="muted">—</span>'
+              : d.total === 0 ? '<span class="muted">0 users</span>'
+              : `<span title="${d.sent} pushed / ${d.failed} no-token or failed">`
+                + `<span style="color:var(--color-success)">${d.sent}✓</span>`
+                + (d.failed ? ` <span class="muted" style="font-size:12px">${d.failed}✗</span>` : '')
+                + `</span>`;
+            return `
             <tr>
               <td>
                 <strong>${esc(n.title)}</strong>
-                <div class="muted" style="font-size:12.5px;max-width:300px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(n.body)}</div>
+                <div class="muted" style="font-size:12.5px;max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(n.body)}</div>
               </td>
               <td>${n.targetType === 'broadcast'
                 ? '<span class="pill pill-blue">All users</span>'
@@ -4104,13 +4113,14 @@
                 : n.status === 'draft'
                 ? '<span class="pill pill-amber">Draft</span>'
                 : '<span class="pill pill-red">Failed</span>'}</td>
+              <td style="font-size:13px">${deliveryHtml}</td>
               <td class="muted">${n.sentAt ? new Date(n.sentAt).toLocaleDateString() : '-'}</td>
               <td class="row-actions">
                 ${n.status === 'draft' ? `<button class="btn btn-primary btn-sm" onclick="sendNotification('${n.id}', this)">${ic('send')}Send</button>` : ''}
                 <button class="btn btn-secondary btn-sm btn-danger-text" onclick="deleteNotification('${n.id}', this)">${ic('trash')}</button>
               </td>
             </tr>
-          `).join('')}</tbody>
+          `}).join('')}</tbody>
         </table>`;
       $('notifPager').innerHTML = pager(meta.page, meta.totalPages, meta.total, 'notification', 'loadNotifications');
     } catch (err) {
