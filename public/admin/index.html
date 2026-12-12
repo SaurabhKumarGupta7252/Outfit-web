@@ -4150,7 +4150,7 @@
     composeTargetUserId = null;
     pushModal(`
       ${modalHead('Compose notification', 'Send a push to all users or one specific user.', 'bell')}
-      <div class="modal-body" style="display:flex;flex-direction:column;gap:14px">
+      <div class="modal-body" style="display:flex;flex-direction:column;gap:14px;overflow:visible">
         <div>
           <label class="label">Target</label>
           <div class="seg" id="composeTarget" style="margin-top:6px">
@@ -4158,11 +4158,11 @@
             <button class="seg-btn" onclick="setComposeTarget('user', this)">Specific user</button>
           </div>
         </div>
-        <div id="composeUserRow" hidden>
+        <div id="composeUserRow" hidden style="position:relative">
           <label class="label">Search user</label>
           <input class="input" id="composeUserSearch" type="text" placeholder="Type name or email…" autocomplete="off"
             oninput="searchComposeUser(this.value)">
-          <div id="composeUserResults" style="margin-top:4px;border:1px solid var(--hair);border-radius:8px;overflow:hidden;display:none"></div>
+          <div id="composeUserResults" style="position:fixed;z-index:9999;border:1px solid var(--hair);border-radius:8px;overflow:hidden;background:var(--surface);box-shadow:0 4px 16px rgba(0,0,0,.14);display:none"></div>
           <div id="composeUserChosen" hidden style="margin-top:6px;padding:8px 10px;background:var(--accent-soft);border-radius:8px;font-size:13.5px;display:flex;align-items:center;gap:8px">
             <span id="composeUserChosenLabel" style="flex:1"></span>
             <button type="button" class="btn btn-ghost btn-icon btn-sm" onclick="clearComposeUser()" style="color:var(--muted)" aria-label="Clear">${ic('x')}</button>
@@ -4225,15 +4225,23 @@
     if (!q.trim()) { box.style.display = 'none'; return; }
     _composeSearchTimer = setTimeout(async () => {
       try {
-        const { users } = await api('/admin/users?limit=6&search=' + encodeURIComponent(q.trim()));
+        const inp = $('composeUserSearch');
+        const inpRect = inp?.getBoundingClientRect();
+        if (inpRect) { box.style.top = (inpRect.bottom + 4) + 'px'; box.style.left = inpRect.left + 'px'; box.style.width = inpRect.width + 'px'; }
+        const { data: { users } } = await api('/admin/users?limit=6&search=' + encodeURIComponent(q.trim()));
         if (!users?.length) { box.innerHTML = '<div style="padding:10px 12px;color:var(--muted);font-size:13.5px">No users found</div>'; box.style.display = 'block'; return; }
-        box.innerHTML = users.map((u) =>
-          `<button type="button" onclick="pickComposeUser(${u.id}, ${JSON.stringify(esc(u.email || u.displayName || 'User #' + u.id))})"
+        box.innerHTML = users.map((u) => {
+          const label = esc(u.displayName || u.email || 'User #' + u.id);
+          const sub = u.displayName ? `<span class="muted" style="margin-left:6px;font-size:12px">${esc(u.email)}</span>` : '';
+          return `<button type="button" data-uid="${u.id}" data-label="${label}"
             style="display:block;width:100%;text-align:left;padding:9px 12px;background:none;border:none;cursor:pointer;font-size:13.5px;border-bottom:1px solid var(--hair)"
             onmouseover="this.style.background='var(--accent-soft)'" onmouseout="this.style.background='none'">
-            <strong>${esc(u.displayName || u.email)}</strong>
-            ${u.displayName ? `<span class="muted" style="margin-left:6px;font-size:12px">${esc(u.email)}</span>` : ''}
-          </button>`).join('');
+            <strong>${label}</strong>${sub}
+          </button>`;
+        }).join('');
+        box.querySelectorAll('button[data-uid]').forEach((btn) => {
+          btn.addEventListener('click', () => pickComposeUser(Number(btn.dataset.uid), btn.dataset.label));
+        });
         box.style.display = 'block';
       } catch { box.style.display = 'none'; }
     }, 250);
