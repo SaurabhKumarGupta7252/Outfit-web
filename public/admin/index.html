@@ -110,6 +110,24 @@
     .tree-empty { color: var(--on-deep-faint); font-size: 12.5px; padding: 6px 12px; }
     .tree-inactive .t { text-decoration: line-through; text-decoration-color: rgba(248,244,236,.35); }
 
+    /* Theme toggle */
+    .theme-row { border-top: 1px solid var(--deep-line); padding: 10px 16px; display: flex; align-items: center; gap: 10px; }
+    .theme-row .label { flex: 1; font-size: 12.5px; color: var(--on-deep-muted); font-weight: 600; }
+    .theme-toggle { position: relative; width: 44px; height: 24px; flex: none; }
+    .theme-toggle input { opacity: 0; width: 0; height: 0; position: absolute; }
+    .theme-toggle .track {
+      position: absolute; inset: 0; border-radius: 12px; cursor: pointer;
+      background: var(--deep-higher); border: 1px solid var(--deep-line);
+      transition: background var(--fast);
+    }
+    .theme-toggle .track::after {
+      content: ""; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px;
+      border-radius: 50%; background: var(--on-deep-muted);
+      transition: transform var(--medium) var(--ease), background var(--fast);
+    }
+    .theme-toggle input:checked + .track { background: #A12A2A; border-color: rgba(251,245,243,.2); }
+    .theme-toggle input:checked + .track::after { transform: translateX(20px); background: #FBF5F3; }
+
     .side-foot { border-top: 1px solid var(--deep-line); padding: 14px 16px; display: flex; align-items: center; gap: 10px; }
     .avatar { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--gold-leaf); color: var(--deep); font-weight: 800; font-size: 13px; text-transform: uppercase; }
     .side-foot .who { flex: 1; min-width: 0; }
@@ -506,6 +524,36 @@
     .err-line { font-size: 11.5px; color: var(--danger-deep); max-width: 260px; white-space: normal; }
     @media (max-width: 900px) { .sum-row { grid-template-columns: 1fr 1fr; } }
 
+    /* ── Device graph ─────────────────────────────────────────────────── */
+    .dev-grid { display: flex; flex-direction: column; gap: 12px; }
+    .dev-card { border-radius: 14px; border: 1px solid var(--line); background: var(--surface); overflow: hidden; }
+    .dev-card.multi { border-color: var(--gold); }
+    .dev-head { display: flex; align-items: center; gap: 12px; padding: 14px 18px; cursor: pointer; user-select: none; }
+    .dev-head:hover { background: var(--surface-2); }
+    .dev-mark { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--surface-2); color: var(--muted); flex: none; }
+    .dev-card.multi .dev-mark { background: rgba(227,198,142,.12); color: var(--gold-ink); }
+    .dev-head .info { flex: 1; min-width: 0; }
+    .dev-head .info .model { font-weight: 650; font-size: 14.5px; }
+    .dev-head .info .sub { font-size: 12.5px; color: var(--muted); }
+    .dev-head .caret { transition: transform var(--medium) var(--ease); }
+    .dev-card.open .dev-head .caret { transform: rotate(90deg); }
+    .dev-body { display: none; border-top: 1px solid var(--hair); }
+    .dev-card.open .dev-body { display: block; }
+    .inst-row { padding: 12px 18px 12px 30px; display: flex; gap: 14px; align-items: flex-start; border-bottom: 1px solid var(--hair); }
+    .inst-row:last-child { border-bottom: 0; }
+    .inst-line { width: 2px; background: var(--hair); border-radius: 1px; min-height: 40px; flex: none; align-self: stretch; }
+    .inst-info { flex: 1; min-width: 0; }
+    .inst-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .inst-top .uuid { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+    .inst-meta { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 4px; font-size: 12px; color: var(--muted); }
+    .inst-meta span { display: inline-flex; align-items: center; gap: 4px; }
+    .sess-row { margin-top: 8px; padding: 8px 12px; border-radius: 8px; background: var(--surface-2); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .sess-row .who { font-weight: 600; font-size: 13px; }
+    .sess-row .who .email { color: var(--text); }
+    .sess-row .who .anon { color: var(--muted); }
+    .dev-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; }
+    .dev-badge.reinstalls { background: rgba(227,198,142,.14); color: var(--gold-ink); }
+
     /* ── Responsive ────────────────────────────────────────────────────── */
     /* ── Reports ───────────────────────────────────────────────────────── */
     .nav-badge { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 99px; display: inline-grid; place-items: center; background: var(--gold); color: var(--deep); font-size: 11px; font-weight: 800; font-variant-numeric: tabular-nums; }
@@ -614,6 +662,7 @@
   <symbol id="i-folder-up" viewBox="0 0 24 24"><path d="M3 7.5V18a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9.5a2 2 0 0 0-2-2h-7l-2-2.5H5a2 2 0 0 0-2 2z"/><path d="M12 17v-6M9.5 13.5 12 11l2.5 2.5"/></symbol>
   <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3c.6 4.2 2.3 6.4 6.5 7-4.2.6-5.9 2.8-6.5 7-.6-4.2-2.3-6.4-6.5-7 4.2-.6 5.9-2.8 6.5-7z"/><path d="M19 15.5c.3 1.6.9 2.2 2.5 2.5-1.6.3-2.2.9-2.5 2.5-.3-1.6-.9-2.2-2.5-2.5 1.6-.3 2.2-.9 2.5-2.5z"/></symbol>
   <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-device" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2.5"/><path d="M10.5 18h3"/></symbol>
   <symbol id="i-ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="m6 6 12 12"/></symbol>
   <symbol id="i-gift" viewBox="0 0 24 24"><rect x="3.5" y="8" width="17" height="4.5" rx="1"/><path d="M5 12.5V20h14v-7.5M12 8v12M12 8S10.8 3.5 8 4.2C6 4.8 7 8 12 8zM12 8s1.2-4.5 4-3.8C18 4.8 17 8 12 8z"/></symbol>
   <symbol id="i-banner" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="11" rx="2.5"/><path d="M6 13l3.5-3.5 3 3L15 10l3 3"/><path d="M9 19.5h.01M12 19.5h.01M15 19.5h.01"/></symbol>
@@ -670,6 +719,7 @@
       <nav class="nav">
         <button class="nav-item" id="navDashboard" onclick="go('dashboard')"><svg class="ic"><use href="#i-dashboard"/></svg>Dashboard</button>
         <button class="nav-item" id="navUsers" onclick="go('users')"><svg class="ic"><use href="#i-users"/></svg>Users</button>
+        <button class="nav-item" id="navDevices" onclick="go('devices')"><svg class="ic"><use href="#i-device"/></svg>Devices</button>
         <button class="nav-item" id="navReports" onclick="go('reports')"><svg class="ic"><use href="#i-flag"/></svg>Reports<span class="nav-badge" id="navReportsBadge" hidden></span></button>
         <button class="nav-item" id="navCategoriesManage" onclick="go('categories')"><svg class="ic"><use href="#i-hanger"/></svg>Categories</button>
         <button class="nav-item" id="navPlans" onclick="go('plans')"><svg class="ic"><use href="#i-bag"/></svg>Credit plans</button>
@@ -688,6 +738,13 @@
         <input type="search" id="treeFilter" placeholder="Filter categories" aria-label="Filter categories" oninput="renderCategoryTree()">
       </div>
       <div id="categoryNav"><div class="tree-empty">Loading…</div></div>
+    </div>
+    <div class="theme-row">
+      <span class="label">Crimson theme</span>
+      <label class="theme-toggle" title="Switch to crimson theme">
+        <input type="checkbox" id="themeSwitch" onchange="toggleTheme(this.checked, true)">
+        <span class="track"></span>
+      </label>
     </div>
     <div class="side-foot">
       <div class="avatar" id="userAvatar">A</div>
@@ -715,6 +772,19 @@
   let REFRESH_TOKEN = localStorage.getItem('admin_refresh') || '';
   let USER_EMAIL = localStorage.getItem('admin_email') || '';
   let TOKEN_EXP = 0; // unix seconds
+
+  // ─── Theme ────────────────────────────────────────────────────────────────
+  function toggleTheme(crimson, reload) {
+    localStorage.setItem('admin_theme', crimson ? 'crimson' : 'default');
+    document.documentElement.setAttribute('data-theme', crimson ? 'crimson' : '');
+    const sw = document.getElementById('themeSwitch');
+    if (sw) sw.checked = crimson;
+    if (reload) location.reload();
+  }
+  (function initTheme() {
+    const saved = localStorage.getItem('admin_theme');
+    if (saved === 'crimson') toggleTheme(true);
+  })();
 
   // ─── Small helpers ─────────────────────────────────────────────────────────
   // Escapes for HTML text and attribute values (quotes included).
@@ -968,6 +1038,7 @@
   const ROUTES = {
     dashboard: () => showDashboard(),
     users: () => showUsers(),
+    devices: () => showDevices(),
     categories: () => showCategoriesManage(),
     upload: () => showBulkUpload(),
     banners: () => showBanners(),
@@ -1221,7 +1292,7 @@
     }).filter(Boolean);
 
     if (!categoryTreeCache.length) { nav.innerHTML = `<div class="tree-empty">No categories yet.</div>`; return; }
-    if (!groups.length) { nav.innerHTML = `<div class="tree-empty">No match for “${esc(q)}”.</div>`; return; }
+    if (!groups.length) { nav.innerHTML = `<div class="tree-empty">No match for "${esc(q)}".</div>`; return; }
 
     nav.innerHTML = groups.map(({ p, kids }) => {
       const open = q || openGroups.has(p.id);
@@ -1329,7 +1400,7 @@
           body: JSON.stringify({ name, slug, description, displayOrder, parentId: parentId || null }),
         });
         closeModal();
-        toast(`“${name}” created`);
+        toast(`"${name}" created`);
         if (parentId) { openGroups.add(parentId); saveOpenGroups(); }
         await loadCategories();
         if ($('catManageWrap')) loadCategoriesManage();
@@ -1700,7 +1771,7 @@
       const label = sub === '__direct__' ? cat.name : sub;
       try {
         if (sub !== '__direct__') {
-          progressSet(Math.round((uploaded / totalFiles) * 100), `Creating subcategory “${sub}”…`);
+          progressSet(Math.round((uploaded / totalFiles) * 100), `Creating subcategory "${sub}"…`);
           targetId = await ensureSubcategory(parentId, parentSlug, sub);
         }
       } catch (err) {
@@ -1795,7 +1866,7 @@
     openModal(`
       ${modalHead('Premium tag', esc(name), 'crown', 'gold')}
       <div class="modal-body">
-        <p class="modal-text">Change ${scope} at once. The app shows a gold crown on these looks. It doesn’t change what a generation costs.</p>
+        <p class="modal-text">Change ${scope} at once. The app shows a gold crown on these looks. It doesn\'t change what a generation costs.</p>
         <p class="hint" style="margin:0">To change a single look, use the crown button on its card.</p>
       </div>
       <div class="modal-actions">
@@ -1897,7 +1968,7 @@
         <div class="main">
           <div class="ttl">${reasonPill(r.reason)}<span class="ref">${esc(r.reference)}</span>${r.otherActiveReports ? `<span class="pill plain pill-ink">+${r.otherActiveReports} more</span>` : ''}</div>
           <div class="who"><strong>${esc(r.generation?.templateName || r.snapshot.templateName || 'Look')}</strong> · ${esc(reporterLabel(r))}</div>
-          ${r.details ? `<div class="meta">“${esc(r.details)}”</div>` : ''}
+          ${r.details ? `<div class="meta">"${esc(r.details)}"</div>` : ''}
         </div>
         <div class="side">${reportPill(r.status)}<span>${timeAgo(r.createdAt)}</span></div>
       </button>`;
@@ -2321,7 +2392,7 @@
       try {
         const res = await api('/admin/categories/' + id + '/purge', { method: 'DELETE' });
         closeModal();
-        toast(`Deleted “${name}” — ${plural(res.data.templatesDeleted, 'template')} removed`);
+        toast(`Deleted "${name}" — ${plural(res.data.templatesDeleted, 'template')} removed`);
         await loadCategories();
         if ($('catManageWrap')) loadCategoriesManage();
         else if (currentCatId === id) go('categories');
@@ -2334,8 +2405,8 @@
   async function toggleCategoryActive(id, active, name) {
     if (!active) {
       const ok = await confirmDialog({
-        title: `Hide “${esc(name)}”?`,
-        message: 'Users won’t see this category in the app until you switch it back on.',
+        title: `Hide "${esc(name)}"?`,
+        message: 'Users won\'t see this category in the app until you switch it back on.',
         confirmLabel: 'Hide category', tone: 'danger', icon: 'eye-off',
       });
       if (!ok) { renderCategoriesManage(); return; }
@@ -2345,7 +2416,7 @@
         method: 'PATCH',
         body: JSON.stringify({ isActive: active }),
       });
-      toast(active ? `“${name}” is visible` : `“${name}” is hidden`);
+      toast(active ? `"${name}" is visible` : `"${name}" is hidden`);
       loadCategories(); // refresh sidebar
       loadCategoriesManage(); // refresh table
     } catch (err) {
@@ -2621,7 +2692,7 @@
         <div class="toolbar">
           <div class="search">
             ${ic('search')}
-            <input class="input" type="search" id="userSearch" placeholder="Search by email" value="${esc(usersSearch)}" autocomplete="off">
+            <input class="input" type="search" id="userSearch" placeholder="Search by email or name" value="${esc(usersSearch)}" autocomplete="off">
           </div>
           <span class="muted" id="usersCount" style="font-size:13px"></span>
         </div>
@@ -2652,12 +2723,12 @@
       const total = res.meta?.total ?? users.length;
       const totalPages = Math.ceil(total / USERS_PAGE_SIZE);
       wrap.style.opacity = '';
-      $('usersCount').textContent = usersSearch ? `${plural(total, 'match', 'matches')} for “${usersSearch}”` : `${plural(total, 'user')}`;
+      $('usersCount').textContent = usersSearch ? `${plural(total, 'match', 'matches')} for "${usersSearch}"` : plural(total, 'user');
 
       if (!users.length) {
-        wrap.innerHTML = usersSearch
-          ? emptyState('search', 'No one by that email', 'Check the spelling, or search with just part of the address.', `<button class="btn btn-secondary btn-sm" onclick="$('userSearch').value='';loadUsers(1,'')">Clear search</button>`)
+        const emptyMsg = usersSearch ? emptyState('search', 'No one found', 'Check the spelling, or search with just part of the name or email.', `<button class="btn btn-secondary btn-sm" onclick="$('userSearch').value='';loadUsers(1,'')">Clear search</button>`)
           : emptyState('users', 'No users yet', 'Accounts appear here as people sign up in the app.', `<button class="btn btn-primary btn-sm" onclick="openCreateUserModal()">${ic('plus')}New user</button>`);
+        wrap.innerHTML = emptyMsg;
         return;
       }
       wrap.innerHTML = `
@@ -2665,20 +2736,22 @@
           <table class="table">
             <thead><tr>
               <th>User</th>
-              <th class="hide-md">Role</th>
+              <th class="hide-md">Type</th>
               <th>Credits</th>
               <th>Status</th>
               <th class="hide-md">Joined</th>
               <th class="right">Actions</th>
             </tr></thead>
             <tbody>
-              ${users.map((u) => `
+              ${users.map((u) => {
+                const label = esc(u.email || 'No email');
+                return `
                 <tr>
                   <td>
                     <div class="user-cell">
                       <div class="avatar">${esc(initials(u.email))}</div>
                       <div style="min-width:0">
-                        <div class="e">${esc(u.email)}${u.googleLinked ? '<span class="g-badge" title="Google account linked">G</span>' : ''}</div>
+                        <div class="e">${label}${u.googleLinked ? '<span class="g-badge" title="Google account linked">G</span>' : ''}</div>
                         <div class="n">${u.role === 'admin' ? '<span class="pill pill-ink plain" style="padding:1px 7px;font-size:10.5px;margin-right:4px">Admin</span>' : ''}${esc(u.displayName || 'No display name')} · <span class="num">#${esc(u.id)}</span></div>
                       </div>
                     </div>
@@ -2689,13 +2762,13 @@
                   <td class="muted hide-md" title="${esc(new Date(u.createdAt).toLocaleString())}">${fmtDate(u.createdAt)}</td>
                   <td>
                     <div class="actions">
-                      <button class="btn btn-secondary btn-xs" onclick="openAdjustCreditsModal(${Number(u.id)}, ${js(u.email)}, ${Number(u.totalCredits) || 0})">${ic('coins')}<span class="lbl">Credits</span></button>
-                      <button class="btn btn-ghost btn-xs" title="Generation history" onclick="openUserHistoryModal(${Number(u.id)}, ${js(u.email)})">${ic('history')}<span class="lbl">History</span></button>
-                      <button class="btn btn-ghost btn-icon" style="--h:28px" title="Edit user" aria-label="Edit ${esc(u.email)}" onclick="openEditUserModal(${Number(u.id)}, this)">${ic('edit')}</button>
+                      <button class="btn btn-secondary btn-xs" onclick="openAdjustCreditsModal(${Number(u.id)}, ${js(u.email || '#' + u.id)}, ${Number(u.totalCredits) || 0})">${ic('coins')}<span class="lbl">Credits</span></button>
+                      <button class="btn btn-ghost btn-xs" title="Generation history" onclick="openUserHistoryModal(${Number(u.id)}, ${js(u.email || '#' + u.id)})">${ic('history')}<span class="lbl">History</span></button>
+                      <button class="btn btn-ghost btn-icon" style="--h:28px" title="Edit user" aria-label="Edit ${esc(u.email || u.id)}" onclick="openEditUserModal(${Number(u.id)}, this)">${ic('edit')}</button>
                     </div>
                   </td>
-                </tr>
-              `).join('')}
+                </tr>`;
+              }).join('')}
             </tbody>
           </table>
         </div>
@@ -2969,7 +3042,7 @@
       $('histMeta').textContent = plural(total, 'generation');
 
       if (!gens.length) {
-        body.innerHTML = emptyState('sparkle', 'Nothing here', _historyStatus ? 'No generations with this status.' : 'This user hasn’t generated any looks yet.');
+        body.innerHTML = emptyState('sparkle', 'Nothing here', _historyStatus ? 'No generations with this status.' : 'This user hasn\'t generated any looks yet.');
       } else {
         body.innerHTML = `<div class="tgrid" style="grid-template-columns:repeat(auto-fill,minmax(190px,1fr))">${gens.map((g) => {
           const isCompleted = g.status === 'COMPLETED';
@@ -3022,7 +3095,7 @@
     // Stacks on top of the history modal, which stays open underneath.
     pushModal(`
       <form onsubmit="event.preventDefault(); doRestrictGeneration(${js(genId)}, true, $('restrictReason').value.trim() || null, event.submitter, true)">
-        ${modalHead('Restrict generation', 'The image is hidden from the user’s account. You can unhide it later.', 'eye-off', 'danger')}
+        ${modalHead('Restrict generation', 'The image is hidden from the user\'s account. You can unhide it later.', 'eye-off', 'danger')}
         <div class="modal-body">
           <div class="field">
             <label for="restrictReason">Reason <span class="opt">(optional)</span></label>
@@ -3065,6 +3138,126 @@
     } catch (err) { toast(err.message, 'error'); }
   }
 
+  // ─── Devices (installation graph) ──────────────────────────────────────────
+  let devicesPage = 1;
+  let devicesSearch = '';
+  let devicesReq = 0;
+  const DEV_PAGE_SIZE = 20;
+
+  function showDevices() {
+    setActiveNav('navDevices');
+    setHash('devices');
+    devicesPage = 1;
+    devicesSearch = '';
+
+    setContent(`
+      ${pageHead({
+        eyebrow: 'Identity', title: 'Devices',
+        sub: 'Physical devices, their app installations, and linked sessions. Devices with the same SSAID are grouped together.',
+      })}
+      <div class="toolbar">
+        <div class="search">
+          ${ic('search')}
+          <input class="input" type="search" id="devSearch" placeholder="Search by model, SSAID, or UUID" value="" autocomplete="off">
+        </div>
+        <span class="muted" id="devCount" style="font-size:13px"></span>
+      </div>
+      <div id="devWrap">${skeletonLines(8)}</div>
+    `);
+    const debounced = debounce((v) => { devicesSearch = v; loadDevices(1); }, 320);
+    $('devSearch').addEventListener('input', (e) => debounced(e.target.value.trim()));
+    $('devSearch').addEventListener('keydown', (e) => { if (e.key === 'Enter') { devicesSearch = e.target.value.trim(); loadDevices(1); } });
+    loadDevices(1);
+  }
+
+  async function loadDevices(page) {
+    devicesPage = page || 1;
+    const wrap = $('devWrap');
+    if (!wrap) return;
+    const req = ++devicesReq;
+    wrap.style.opacity = wrap.querySelector('.dev-grid') ? '.55' : '';
+    if (!wrap.querySelector('.dev-grid')) wrap.innerHTML = skeletonLines(8);
+
+    try {
+      const params = new URLSearchParams({ page: devicesPage, limit: DEV_PAGE_SIZE });
+      if (devicesSearch) params.set('search', devicesSearch);
+      const res = await api('/admin/devices?' + params);
+      if (req !== devicesReq || !$('devWrap')) return;
+      const devices = res.data.devices;
+      const total = res.meta?.total ?? devices.length;
+      const totalPages = Math.ceil(total / DEV_PAGE_SIZE);
+      wrap.style.opacity = '';
+      $('devCount').textContent = devicesSearch
+        ? `${plural(total, 'device')} matching "${devicesSearch}"`
+        : plural(total, 'device');
+
+      if (!devices.length) {
+        wrap.innerHTML = devicesSearch
+          ? emptyState('search', 'No devices found', 'Try a different model name, SSAID, or installation UUID.', `<button class="btn btn-secondary btn-sm" onclick="$('devSearch').value='';devicesSearch='';loadDevices(1)">Clear search</button>`)
+          : emptyState('device', 'No installations yet', 'Devices appear here as people open the app.');
+        return;
+      }
+
+      wrap.innerHTML = `
+        <div class="dev-grid">
+          ${devices.map((d) => {
+            const isMulti = d.installCount > 1;
+            const ssaidShort = d.ssaidHash ? d.ssaidHash.slice(0, 12) : null;
+            const model = esc(d.deviceModel || 'Unknown device');
+            return `
+            <div class="dev-card card ${isMulti ? 'multi' : ''}">
+              <div class="dev-head" onclick="this.parentElement.classList.toggle('open')">
+                <div class="dev-mark">${ic('device')}</div>
+                <div class="info">
+                  <div class="model">${model}${isMulti ? ` <span class="dev-badge reinstalls">${d.installCount} installs</span>` : ''}</div>
+                  <div class="sub">${ssaidShort ? `SSAID <span class="mono">${esc(ssaidShort)}…</span>` : 'No SSAID'} · Last seen ${timeAgo(d.lastSeen)}</div>
+                </div>
+                <svg class="ic caret"><use href="#i-chev"/></svg>
+              </div>
+              <div class="dev-body">
+                ${d.installations.map((inst, idx) => {
+                  const sess = inst.sessions[0];
+                  const riskPill = inst.riskStatus === 'trusted' ? '<span class="pill pill-green plain" style="font-size:10.5px">Trusted</span>'
+                    : inst.riskStatus === 'suspicious' ? '<span class="pill pill-amber plain" style="font-size:10.5px">Suspicious</span>'
+                    : inst.riskStatus === 'blocked' ? '<span class="pill pill-red plain" style="font-size:10.5px">Blocked</span>'
+                    : '';
+                  return `
+                  <div class="inst-row">
+                    <div class="inst-line"></div>
+                    <div class="inst-info">
+                      <div class="inst-top">
+                        <strong style="font-size:13px">Install ${idx + 1}</strong>
+                        <span class="uuid">${esc(inst.installationUuid.slice(0, 8))}…</span>
+                        ${inst.freeCreditClaimed ? '<span class="pill pill-gray plain" style="font-size:10.5px">Credits claimed</span>' : '<span class="pill pill-green plain" style="font-size:10.5px">Unclaimed</span>'}
+                        ${riskPill}
+                      </div>
+                      <div class="inst-meta">
+                        ${inst.appVersion ? `<span>${ic('device')} v${esc(inst.appVersion)}</span>` : ''}
+                        <span>First seen ${fmtDate(inst.firstSeenAt)}</span>
+                        <span>Last seen ${timeAgo(inst.lastSeenAt)}</span>
+                      </div>
+                      ${sess ? `
+                      <div class="sess-row">
+                        <span class="pill ${sess.status === 'active' ? 'pill-green' : sess.status === 'linked' ? 'pill-gold' : 'pill-gray'} plain" style="font-size:10.5px">${esc(sess.status)}</span>
+                        <span class="who">
+                          <span class="anon">Session ${esc(sess.id.slice(0, 8))}…</span>
+                        </span>
+                        ${sess.linkedUser ? `<span style="font-size:12px;color:var(--muted)">→ linked to <strong>${esc(sess.linkedUser.email || sess.linkedUser.displayName || '#' + sess.linkedUser.id)}</strong></span>` : ''}
+                        <span class="credits" style="margin-left:auto;font-size:12.5px">${coin()}${fmt(sess.credits)}</span>
+                      </div>` : '<div class="inst-meta"><span style="color:var(--muted)">No session</span></div>'}
+                    </div>
+                  </div>`;
+                }).join('')}
+              </div>
+            </div>`;
+          }).join('')}
+        </div>
+        ${pager(devicesPage, totalPages, total, 'device', 'loadDevices')}`;
+    } catch (err) {
+      if ($('devWrap')) { wrap.style.opacity = ''; wrap.innerHTML = `<div class="card-pad">${errorBox(err.message)}</div>`; }
+    }
+  }
+
   // ─── Home banners ───────────────────────────────────────────────────────────
   let bannersCache = [];
   const bannerDirty = new Set();
@@ -3079,7 +3272,7 @@
     setContent(`
       ${pageHead({
         eyebrow: 'App home screen', title: 'Home banners',
-        sub: 'Four slots at the top of the app’s home screen. Live banners show in slot order; empty or switched-off slots are skipped.',
+        sub: 'Four slots at the top of the app\'s home screen. Live banners show in slot order; empty or switched-off slots are skipped.',
       })}
       <div class="banner-layout">
         <div class="banner-slots" id="bannerSlots">${'<div class="skel" style="height:250px;border-radius:18px"></div>'.repeat(2)}</div>
@@ -3374,7 +3567,7 @@
     if (bannerDirty.size) {
       const ok = await confirmDialog({
         title: 'Discard unsaved changes?',
-        message: 'Moving a banner reloads every slot, so edits you haven’t saved will be lost.',
+        message: 'Moving a banner reloads every slot, so edits you haven\'t saved will be lost.',
         confirmLabel: 'Move anyway', icon: 'alert',
       });
       if (!ok) return;
@@ -3454,7 +3647,7 @@
     const enabled = config.status === 'fulfilled' && config.value?.data?.purchasesEnabled;
     $('playStatus').innerHTML = enabled
       ? `<div class="play-status ok">${ic('check')}<div><strong>Google Play is connected.</strong> Purchases are verified with Google before credits are added.</div></div>`
-      : `<div class="play-status warn">${ic('warn')}<div><strong>Google Play isn’t connected yet.</strong> The app hides the Buy button until the server has <span class="mono">GOOGLE_PLAY_PACKAGE_NAME</span> and <span class="mono">GOOGLE_PLAY_SERVICE_ACCOUNT_JSON</span>. You can still prepare plans here.</div></div>`;
+      : `<div class="play-status warn">${ic('warn')}<div><strong>Google Play isn\'t connected yet.</strong> The app hides the Buy button until the server has <span class="mono">GOOGLE_PLAY_PACKAGE_NAME</span> and <span class="mono">GOOGLE_PLAY_SERVICE_ACCOUNT_JSON</span>. You can still prepare plans here.</div></div>`;
     if (packs.status === 'rejected') { $('plansGrid').outerHTML = errorBox(packs.reason.message); return; }
     plansCache = packs.value.data.packs;
     renderPlans();
@@ -3615,7 +3808,7 @@
         plansCache.sort((a, b) => a.displayOrder - b.displayOrder || a.credits - b.credits);
         closeModal();
         renderPlans();
-        toast(id ? 'Plan saved' : `“${saved.name}” created`);
+        toast(id ? 'Plan saved' : `"${saved.name}" created`);
       } catch (err) { $('planError').textContent = err.message; }
     });
   }
@@ -3623,8 +3816,8 @@
   async function deletePlan(id) {
     const p = plansCache.find((x) => x.id === id);
     const ok = await confirmDialog({
-      title: `Delete “${esc(p?.name || 'plan')}”?`,
-      message: p?.purchases ? 'This plan has sales, so it can’t be deleted. Switch it off instead to stop selling it.' : 'It disappears from the app. The product in Play Console is not touched.',
+      title: `Delete "${esc(p?.name || 'plan')}"?`,
+      message: p?.purchases ? 'This plan has sales, so it can\'t be deleted. Switch it off instead to stop selling it.' : 'It disappears from the app. The product in Play Console is not touched.',
       confirmLabel: p?.purchases ? 'Switch off instead' : 'Delete plan', tone: p?.purchases ? 'primary' : 'danger', icon: 'trash',
     });
     if (!ok) return;

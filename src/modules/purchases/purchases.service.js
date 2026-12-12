@@ -4,7 +4,7 @@ import { AppError, badRequest, conflict, notFound } from '../../utils/errors.js'
 import { logger } from '../../logger.js';
 import * as play from '../../services/google-play.js';
 import { getSetting } from '../../services/settings.js';
-import { ensureUserWallet, presentWallet } from '../wallet/wallet.service.js';
+import { ensureUserWallet, resolveWalletForUser, presentWallet } from '../wallet/wallet.service.js';
 
 // Flow for one Google Play purchase:
 //   app buys a pack → sends {productId, purchaseToken} → server asks Google about the token
@@ -318,7 +318,7 @@ async function creditPurchase(purchaseId, playPurchase) {
   return withTransaction(async (client) => {
     const { rows: [p] } = await client.query('SELECT * FROM purchases WHERE id = $1 FOR UPDATE', [purchaseId]);
     if (p.status === 'credited' || p.status === 'revoked') return p;
-    const wallet = await ensureUserWallet(client, p.user_id);
+    const wallet = await resolveWalletForUser(client, p.user_id);
     const { rows: [w] } = await client.query('SELECT * FROM wallets WHERE id = $1 FOR UPDATE', [wallet.id]);
     const before = w.free_balance + w.purchased_balance;
     // The ledger key play:<token> is unique, so a token can never add credits twice.
@@ -383,7 +383,13 @@ export async function verifyPurchase(userId, { productId, purchaseToken, orderId
   }
   if (purchase.status !== 'credited' && purchase.status !== 'revoked') purchase = await settle(purchase);
 
-  const { rows: [wallet] } = await query('SELECT * FROM wallets WHERE user_id = $1', [userId]);
+  const { rows: [user] } = await query('SELECT kind, guest_session_id FROM users WHERE id = $1', [userId]);
+  let wallet;
+  if (user?.kind === 'guest' && user.guest_session_id) {
+    ({ rows: [wallet] } = await query('SELECT * FROM wallets WHERE guest_session_id = $1', [user.guest_session_id]));
+  } else {
+    ({ rows: [wallet] } = await query('SELECT * FROM wallets WHERE user_id = $1', [userId]));
+  }
   return { purchase: presentPurchase(purchase), wallet: wallet ? presentWallet(wallet) : null };
 }
 

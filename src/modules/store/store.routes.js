@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { config } from '../../config/env.js';
 import { getSetting } from '../../services/settings.js';
 import { ok } from '../../utils/respond.js';
-import { requireUser } from '../../middleware/require-auth.js';
+import { requireAuth, requireUser } from '../../middleware/require-auth.js';
 import { validate } from '../../middleware/validate.js';
 import { offsetOf, pageMeta, paginationQuery } from '../../utils/pagination.js';
 import { z } from 'zod';
@@ -31,15 +31,17 @@ storeRouter.get('/products', async (_req, res) => {
 
 // After Google Play reports a purchase, the app sends it here. Credits are added once;
 // the app completes (consumes) the purchase only when status is "credited".
-storeRouter.post('/purchases', requireUser, validate({ body: verifyBody }), async (req, res) => {
-  const result = await verifyPurchase(req.auth.userId, req.valid.body);
-  // 202 while Google still waits for payment; otherwise 200 with status credited, failed or revoked.
+storeRouter.post('/purchases', requireAuth, validate({ body: verifyBody }), async (req, res) => {
+  const userId = req.auth.userId;
+  if (!userId) return ok(res, { error: 'Guest session too old — reopen the app to enable purchases.' }, { status: 403 });
+  const result = await verifyPurchase(userId, req.valid.body);
   const status = result.purchase.status === 'pending' ? 202 : 200;
   ok(res, result, { status });
 });
 
-storeRouter.get('/purchases', requireUser, validate({ query: z.object(paginationQuery) }), async (req, res) => {
+storeRouter.get('/purchases', requireAuth, validate({ query: z.object(paginationQuery) }), async (req, res) => {
   const page = req.valid.query;
+  if (!req.auth.userId) return ok(res, { purchases: [] }, { meta: pageMeta(page, 0) });
   const result = await listMyPurchases(req.auth.userId, page.limit, offsetOf(page));
   ok(res, { purchases: result.purchases }, { meta: pageMeta(page, result.total) });
 });
@@ -50,7 +52,7 @@ storeRouter.get('/config', async (_req, res) => {
     provider: 'google_play',
     packageName: config.googlePlay.packageName,
     purchasesEnabled: config.googlePlay.hasServiceAccount && Boolean(config.googlePlay.packageName),
-    guestPurchasesAllowed: false,
+    guestPurchasesAllowed: true,
     generationCostCredits: credits,
     freeCreditsAmount: amount,
   });

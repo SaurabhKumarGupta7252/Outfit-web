@@ -77,4 +77,57 @@ walletRouter.post('/claim-free', async (req, res) => {
   ok(res, { granted: result.granted, reason: result.reason, amount, wallet: presentWallet(rows[0]) });
 });
 
+// Grant credits after watching a rewarded ad.
+// Rate-limited per wallet: one reward per cooldown window, capped per day.
+walletRouter.post('/ad-reward', async (req, res) => {
+  const settings = await getSetting('ad_reward');
+  const { credits, cooldownSeconds, maxPerDay } = settings;
+
+  const result = await withTransaction(async (client) => {
+    const wallet = await getWalletForPrincipal(req.auth, client);
+
+    // Check daily cap
+    const { rows: dailyRows } = await client.query(
+      `SELECT count(*)::int AS cnt FROM credit_transactions
+       WHERE wallet_id = $1 AND credit_source = 'AD_REWARD'
+         AND created_at > now() - interval '1 day'`,
+      [wallet.id],
+    );
+    if (dailyRows[0].cnt >= maxPerDay) {
+      return { granted: false, reason: 'DAILY_LIMIT', credits: 0, wallet };
+    }
+
+    // Check cooldown
+    const { rows: cooldownRows } = await client.query(
+      `SELECT 1 FROM credit_transactions
+       WHERE wallet_id = $1 AND credit_source = 'AD_REWARD'
+         AND created_at > now() - make_interval(secs => $2)
+       LIMIT 1`,
+      [wallet.id, cooldownSeconds],
+    );
+    if (cooldownRows.length > 0) {
+      return { granted: false, reason: 'COOLDOWN', credits: 0, wallet };
+    }
+
+    // Grant credits
+    const balanceBefore = wallet.free_balance + wallet.purchased_balance;
+    await client.query(
+      `INSERT INTO credit_transactions
+         (wallet_id, transaction_type, credit_source, amount, free_delta, purchased_delta,
+          balance_before, balance_after, description)
+       VALUES ($1, 'CREDIT', 'AD_REWARD', $2, $2, 0, $3, $3 + $2, 'Rewarded ad credits')`,
+      [wallet.id, credits, balanceBefore],
+    );
+    await client.query(
+      'UPDATE wallets SET free_balance = free_balance + $2 WHERE id = $1',
+      [wallet.id, credits],
+    );
+
+    const { rows: updated } = await client.query('SELECT * FROM wallets WHERE id = $1', [wallet.id]);
+    return { granted: true, reason: null, credits, wallet: updated[0] };
+  });
+
+  ok(res, { granted: result.granted, reason: result.reason, credits: result.credits, wallet: presentWallet(result.wallet) });
+});
+
 export default walletRouter;
