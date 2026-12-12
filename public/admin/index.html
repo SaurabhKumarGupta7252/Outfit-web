@@ -4147,6 +4147,7 @@
 
   function openComposeNotification() {
     composeTargetType = 'broadcast';
+    composeTargetUserId = null;
     pushModal(`
       ${modalHead('Compose notification', 'Send a push to all users or one specific user.', 'bell')}
       <div class="modal-body" style="display:flex;flex-direction:column;gap:14px">
@@ -4158,8 +4159,14 @@
           </div>
         </div>
         <div id="composeUserRow" hidden>
-          <label class="label">User ID</label>
-          <input class="input" id="composeUserId" type="number" min="1" placeholder="User ID" autofocus>
+          <label class="label">Search user</label>
+          <input class="input" id="composeUserSearch" type="text" placeholder="Type name or email…" autocomplete="off"
+            oninput="searchComposeUser(this.value)">
+          <div id="composeUserResults" style="margin-top:4px;border:1px solid var(--hair);border-radius:8px;overflow:hidden;display:none"></div>
+          <div id="composeUserChosen" hidden style="margin-top:6px;padding:8px 10px;background:var(--accent-soft);border-radius:8px;font-size:13.5px;display:flex;align-items:center;gap:8px">
+            <span id="composeUserChosenLabel" style="flex:1"></span>
+            <button type="button" class="btn btn-ghost btn-icon btn-sm" onclick="clearComposeUser()" style="color:var(--muted)" aria-label="Clear">${ic('x')}</button>
+          </div>
         </div>
         <div>
           <label class="label">Title</label>
@@ -4185,36 +4192,66 @@
   }
 
   let composeTargetType = 'broadcast';
+  let composeTargetUserId = null;
+  let _composeSearchTimer = null;
+
   function setComposeTarget(type, btn) {
     composeTargetType = type;
     btn.closest('.seg').querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('active', b === btn));
     $('composeUserRow').hidden = type !== 'user';
+    if (type === 'user') setTimeout(() => $('composeUserSearch')?.focus(), 30);
+  }
+
+  function clearComposeUser() {
+    composeTargetUserId = null;
+    $('composeUserSearch').value = '';
+    $('composeUserResults').style.display = 'none';
+    $('composeUserChosen').hidden = true;
+    $('composeUserSearch').hidden = false;
+    $('composeUserSearch').focus();
+  }
+
+  function pickComposeUser(id, label) {
+    composeTargetUserId = id;
+    $('composeUserResults').style.display = 'none';
+    $('composeUserSearch').hidden = true;
+    $('composeUserChosen').hidden = false;
+    $('composeUserChosenLabel').textContent = label;
+  }
+
+  function searchComposeUser(q) {
+    clearTimeout(_composeSearchTimer);
+    const box = $('composeUserResults');
+    if (!q.trim()) { box.style.display = 'none'; return; }
+    _composeSearchTimer = setTimeout(async () => {
+      try {
+        const { users } = await api('/admin/users?limit=6&search=' + encodeURIComponent(q.trim()));
+        if (!users?.length) { box.innerHTML = '<div style="padding:10px 12px;color:var(--muted);font-size:13.5px">No users found</div>'; box.style.display = 'block'; return; }
+        box.innerHTML = users.map((u) =>
+          `<button type="button" onclick="pickComposeUser(${u.id}, ${JSON.stringify(esc(u.email || u.displayName || 'User #' + u.id))})"
+            style="display:block;width:100%;text-align:left;padding:9px 12px;background:none;border:none;cursor:pointer;font-size:13.5px;border-bottom:1px solid var(--hair)"
+            onmouseover="this.style.background='var(--accent-soft)'" onmouseout="this.style.background='none'">
+            <strong>${esc(u.displayName || u.email)}</strong>
+            ${u.displayName ? `<span class="muted" style="margin-left:6px;font-size:12px">${esc(u.email)}</span>` : ''}
+          </button>`).join('');
+        box.style.display = 'block';
+      } catch { box.style.display = 'none'; }
+    }, 250);
   }
 
   async function submitNotification(sendNow, btn) {
     const title = $('composeTitle').value.trim();
     const body = $('composeBody').value.trim();
     if (!title || !body) return toast('Title and body are required', 'error');
-    const payload = {
-      title,
-      body,
-      targetType: composeTargetType,
-      sendNow,
-    };
+    if (composeTargetType === 'user' && !composeTargetUserId) return toast('Select a user first', 'error');
+    const payload = { title, body, targetType: composeTargetType, sendNow };
     const img = $('composeImage').value.trim();
     if (img) payload.imageUrl = img;
     const dl = $('composeDeepLink').value.trim();
     if (dl) payload.deepLink = dl;
-    if (composeTargetType === 'user') {
-      const uid = parseInt($('composeUserId').value);
-      if (!uid) return toast('Enter a valid user ID', 'error');
-      payload.targetUserId = uid;
-    }
+    if (composeTargetType === 'user') payload.targetUserId = composeTargetUserId;
     await busy(btn, async () => {
-      await api('/admin/notifications', {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      });
+      await api('/admin/notifications', { method: 'POST', body: JSON.stringify(payload) });
       toast(sendNow ? 'Notification sent' : 'Draft saved');
       closeTopModal();
       loadNotifications(1);
