@@ -21,11 +21,13 @@ function sign(unsignedToken, secret) {
 
 // kind is 'user' (sub = users.id) or 'guest' (sub = guest_sessions.id).
 // iid is the device_installations.id the token was issued for, when known.
-export function createAccessToken(subject, { kind = 'user', installationId = null } = {}) {
+// uid is the shadow users.id for guest tokens, so purchases can reference a user row.
+export function createAccessToken(subject, { kind = 'user', installationId = null, userId = null } = {}) {
   const now = Math.floor(Date.now() / 1000);
   const header = encode({ alg: 'HS256', typ: 'JWT' });
   const claims = { sub: String(subject), kind, iat: now, exp: now + config.auth.accessTokenTtlSeconds };
   if (installationId) claims.iid = installationId;
+  if (kind === 'guest' && userId) claims.uid = userId;
   const unsignedToken = `${header}.${encode(claims)}`;
   return `${unsignedToken}.${sign(unsignedToken, getSecret())}`;
 }
@@ -52,7 +54,10 @@ export function verifyAccessToken(token) {
       return { kind, id, userId: id, guestSessionId: null, installationId };
     }
     if (kind === 'guest' && uuidPattern.test(payload.sub)) {
-      return { kind, id: null, userId: null, guestSessionId: payload.sub, installationId };
+      const uid = typeof payload.uid === 'number' ? payload.uid
+        : (typeof payload.uid === 'string' && /^\d+$/.test(payload.uid)) ? Number(payload.uid)
+        : null;
+      return { kind, id: uid, userId: uid, guestSessionId: payload.sub, installationId };
     }
     return null;
   } catch {

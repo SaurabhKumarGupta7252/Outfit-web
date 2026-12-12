@@ -637,7 +637,7 @@ const userListQuery = z.object({
 function presentAdminUser(row) {
   return {
     id: row.id,
-    email: row.email,
+    email: row.email ?? null,
     displayName: row.display_name,
     role: row.role,
     isActive: !row.deleted_at,
@@ -654,15 +654,17 @@ function presentAdminUser(row) {
 adminRouter.get('/users', validate({ query: userListQuery }), async (req, res) => {
   const { search, ...page } = req.valid.query;
   const params = [];
-  let filter = '';
+  const conditions = [];
   if (search) {
     params.push(`%${search}%`);
-    filter = `WHERE u.email ILIKE $${params.length}`;
+    conditions.push(`(u.email ILIKE $${params.length} OR u.display_name ILIKE $${params.length})`);
   }
+  const filter = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
   const [list, count] = await Promise.all([
     query(
       `SELECT u.*, w.free_balance, w.purchased_balance
-         FROM users u LEFT JOIN wallets w ON w.user_id = u.id
+         FROM users u
+         LEFT JOIN wallets w ON w.user_id = u.id
         ${filter} ORDER BY u.created_at DESC
         LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
       [...params, page.limit, offsetOf(page)],
@@ -675,7 +677,8 @@ adminRouter.get('/users', validate({ query: userListQuery }), async (req, res) =
 adminRouter.get('/users/:id', validate({ params: z.object({ id: z.coerce.number().int().positive() }) }), async (req, res) => {
   const { rows: [row] } = await query(
     `SELECT u.*, w.free_balance, w.purchased_balance, w.id AS wallet_id
-       FROM users u LEFT JOIN wallets w ON w.user_id = u.id
+       FROM users u
+       LEFT JOIN wallets w ON w.user_id = u.id
       WHERE u.id = $1`,
     [req.valid.params.id],
   );
@@ -779,6 +782,126 @@ adminRouter.patch('/users/:id', validate({
   const { rows: [wallet] } = await query('SELECT * FROM wallets WHERE user_id = $1', [id]);
   ok(res, { user: presentAdminUser({ ...rows[0], free_balance: wallet?.free_balance ?? 0, purchased_balance: wallet?.purchased_balance ?? 0 }) });
 });
+
+// ─── Devices (installation graph grouped by physical device) ─────────────────
+
+function parseDeviceModel(fingerprint) {
+  if (!fingerprint) return null;
+  const parts = fingerprint.split('|');
+  if (parts.length >= 3) {
+    const brand = parts[0];
+    const model = parts[2];
+    if (model.toLowerCase().startsWith(brand.toLowerCase())) return model;
+    return `${brand} ${model}`.trim();
+  }
+  return parts[0] || null;
+}
+
+adminRouter.get('/devices', validate({
+  query: z.object({
+    ...paginationQuery,
+    search: z.string().trim().max(200).optional(),
+  }),
+}), async (req, res) => {
+  const { search, ...page } = req.valid.query;
+  const params = [];
+  let searchFilter = '';
+  if (search) {
+    params.push(`%${search}%`);
+    searchFilter = `AND (di.ssaid_hash ILIKE $${params.length} OR di.installation_uuid::text ILIKE $${params.length} OR di.device_model ILIKE $${params.length})`;
+  }
+
+  // Get distinct device groups (by ssaid_hash, or one per null-ssaid installation)
+  const { rows: groups } = await query(`
+    WITH device_groups AS (
+      SELECT DISTINCT COALESCE(di.ssaid_hash, di.id::text) AS group_key,
+             di.ssaid_hash,
+             MIN(di.first_seen_at) AS first_seen,
+             MAX(di.last_seen_at) AS last_seen,
+             COUNT(*)::int AS install_count
+        FROM device_installations di
+       WHERE 1=1 ${searchFilter}
+       GROUP BY COALESCE(di.ssaid_hash, di.id::text), di.ssaid_hash
+       ORDER BY last_seen DESC
+       LIMIT $${params.length + 1} OFFSET $${params.length + 2}
+    )
+    SELECT dg.group_key, dg.ssaid_hash, dg.first_seen, dg.last_seen, dg.install_count,
+           di.id AS install_id, di.installation_uuid, di.platform, di.app_version,
+           di.device_model, di.device_fingerprint,
+           di.first_seen_at AS install_first_seen, di.last_seen_at AS install_last_seen,
+           di.free_credit_claimed, di.risk_status,
+           gs.id AS session_id, gs.status AS session_status, gs.linked_user_id,
+           gs.created_at AS session_created_at,
+           COALESCE(wg.free_balance, 0) + COALESCE(wg.purchased_balance, 0) AS session_credits,
+           lu.id AS linked_id, lu.email AS linked_email, lu.display_name AS linked_name
+      FROM device_groups dg
+      JOIN device_installations di ON COALESCE(di.ssaid_hash, di.id::text) = dg.group_key
+      LEFT JOIN guest_sessions gs ON gs.installation_id = di.id
+      LEFT JOIN wallets wg ON wg.guest_session_id = gs.id
+      LEFT JOIN users lu ON lu.id = gs.linked_user_id
+     ORDER BY dg.last_seen DESC, di.first_seen_at DESC, gs.created_at DESC
+  `, [...params, page.limit, offsetOf(page)]);
+
+  const countParams = search ? [params[0]] : [];
+  const { rows: [{ total }] } = await query(`
+    SELECT COUNT(DISTINCT COALESCE(di.ssaid_hash, di.id::text))::int AS total
+      FROM device_installations di
+     WHERE 1=1 ${searchFilter}
+  `, countParams);
+
+  // Group flat rows into nested structure
+  const deviceMap = new Map();
+  for (const row of groups) {
+    if (!deviceMap.has(row.group_key)) {
+      deviceMap.set(row.group_key, {
+        groupKey: row.group_key,
+        ssaidHash: row.ssaid_hash,
+        firstSeen: row.first_seen,
+        lastSeen: row.last_seen,
+        installCount: row.install_count,
+        installations: new Map(),
+      });
+    }
+    const device = deviceMap.get(row.group_key);
+    if (!device.installations.has(row.install_id)) {
+      device.installations.set(row.install_id, {
+        id: row.install_id,
+        installationUuid: row.installation_uuid,
+        platform: row.platform,
+        appVersion: row.app_version,
+        deviceModel: row.device_model || parseDeviceModel(row.device_fingerprint),
+        deviceFingerprint: row.device_fingerprint || null,
+        firstSeenAt: row.install_first_seen,
+        lastSeenAt: row.install_last_seen,
+        freeCreditClaimed: row.free_credit_claimed,
+        riskStatus: row.risk_status,
+        sessions: [],
+      });
+    }
+    if (row.session_id) {
+      const inst = device.installations.get(row.install_id);
+      if (!inst.sessions.some((s) => s.id === row.session_id)) {
+        inst.sessions.push({
+          id: row.session_id,
+          status: row.session_status,
+          createdAt: row.session_created_at,
+          linkedUser: row.linked_id ? { id: row.linked_id, email: row.linked_email, displayName: row.linked_name } : null,
+          credits: row.session_credits ?? 0,
+        });
+      }
+    }
+  }
+
+  const devices = [...deviceMap.values()].map((d) => ({
+    ...d,
+    installations: [...d.installations.values()],
+    deviceModel: [...d.installations.values()][0]?.deviceModel || null,
+  }));
+
+  ok(res, { devices }, { meta: pageMeta(page, total) });
+});
+
+// ─── Credit adjustments ─────────────────────────────────────────────────────
 
 adminRouter.post('/users/:id/adjust-credits', validate({
   params: z.object({ id: z.coerce.number().int().positive() }),

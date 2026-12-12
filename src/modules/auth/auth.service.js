@@ -63,6 +63,18 @@ export async function signInGuest(input, ip) {
     }
     const { rows: [wallet] } = await client.query('SELECT * FROM wallets WHERE guest_session_id = $1', [session.id]);
 
+    // Ensure a shadow user row exists for this guest session (unified identity).
+    let { rows: [shadowUser] } = await client.query(
+      'SELECT id FROM users WHERE guest_session_id = $1', [session.id],
+    );
+    if (!shadowUser) {
+      ({ rows: [shadowUser] } = await client.query(
+        `INSERT INTO users (kind, guest_session_id, created_at) VALUES ('guest', $1, $2)
+         ON CONFLICT (guest_session_id) DO UPDATE SET updated_at = now() RETURNING id`,
+        [session.id, session.created_at],
+      ));
+    }
+
     let freeCreditsGranted = false;
     let freeCreditsReason = 'ALREADY_CLAIMED';
     if (!installation.free_credit_claimed) {
@@ -77,7 +89,7 @@ export async function signInGuest(input, ip) {
 
     const { rows: [freshWallet] } = await client.query('SELECT * FROM wallets WHERE id = $1', [wallet.id]);
     return {
-      accessToken: createAccessToken(session.id, { kind: 'guest', installationId: installation.id }),
+      accessToken: createAccessToken(session.id, { kind: 'guest', installationId: installation.id, userId: shadowUser.id }),
       tokenType: 'Bearer',
       expiresIn: config.auth.accessTokenTtlSeconds,
       guest: { id: session.id, installationId: installation.id },

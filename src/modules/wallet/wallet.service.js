@@ -21,6 +21,17 @@ export async function ensureUserWallet(client, userId) {
   return rows[0];
 }
 
+// Resolves the wallet for a user row, whether kind='user' or kind='guest'.
+// Guest users keep their wallet under guest_session_id; registered users under user_id.
+export async function resolveWalletForUser(client, userId) {
+  const { rows: [user] } = await client.query('SELECT kind, guest_session_id FROM users WHERE id = $1', [userId]);
+  if (user?.kind === 'guest' && user.guest_session_id) {
+    const { rows: [w] } = await client.query('SELECT * FROM wallets WHERE guest_session_id = $1', [user.guest_session_id]);
+    if (w) return w;
+  }
+  return ensureUserWallet(client, userId);
+}
+
 // Resolves the wallet from the verified token only. A guest wallet is usable only while its
 // session is still active, so a linked (claimed) guest session cannot keep spending.
 export async function getWalletForPrincipal(auth, client = { query }) {
