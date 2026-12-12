@@ -4146,51 +4146,42 @@
   }
 
   function openComposeNotification() {
-    const modal = document.createElement('div');
-    modal.className = 'modal-overlay';
-    modal.innerHTML = `
-      <div class="modal" style="max-width:520px">
-        <div class="modal-head">
-          <h2>Compose notification</h2>
-          <button class="btn-icon" onclick="this.closest('.modal-overlay').remove();document.body.classList.remove('modal-open')">${ic('x')}</button>
-        </div>
-        <div class="modal-body" style="display:flex;flex-direction:column;gap:14px">
-          <div>
-            <label class="label">Target</label>
-            <div class="seg" id="composeTarget" style="margin-top:6px">
-              <button class="seg-btn active" onclick="setComposeTarget('broadcast', this)">All users</button>
-              <button class="seg-btn" onclick="setComposeTarget('user', this)">Specific user</button>
-            </div>
-          </div>
-          <div id="composeUserRow" hidden>
-            <label class="label">User ID</label>
-            <input class="input" id="composeUserId" type="number" min="1" placeholder="User ID">
-          </div>
-          <div>
-            <label class="label">Title</label>
-            <input class="input" id="composeTitle" maxlength="200" placeholder="Notification title">
-          </div>
-          <div>
-            <label class="label">Body</label>
-            <textarea class="input" id="composeBody" rows="3" maxlength="2000" placeholder="Notification body text" style="resize:vertical"></textarea>
-          </div>
-          <div>
-            <label class="label">Image URL <span class="muted">(optional)</span></label>
-            <input class="input" id="composeImage" type="url" placeholder="https://...">
-          </div>
-          <div>
-            <label class="label">Deep link <span class="muted">(optional)</span></label>
-            <input class="input" id="composeDeepLink" maxlength="500" placeholder="/outfit/123 or /category/abc">
+    composeTargetType = 'broadcast';
+    pushModal(`
+      ${modalHead('Compose notification', 'Send a push to all users or one specific user.', 'bell')}
+      <div class="modal-body" style="display:flex;flex-direction:column;gap:14px">
+        <div>
+          <label class="label">Target</label>
+          <div class="seg" id="composeTarget" style="margin-top:6px">
+            <button class="seg-btn active" onclick="setComposeTarget('broadcast', this)">All users</button>
+            <button class="seg-btn" onclick="setComposeTarget('user', this)">Specific user</button>
           </div>
         </div>
-        <div class="modal-foot">
-          <button class="btn btn-secondary" onclick="submitNotification(false, this)">Save as draft</button>
-          <button class="btn btn-primary" onclick="submitNotification(true, this)">${ic('send')}Send now</button>
+        <div id="composeUserRow" hidden>
+          <label class="label">User ID</label>
+          <input class="input" id="composeUserId" type="number" min="1" placeholder="User ID" autofocus>
         </div>
-      </div>`;
-    document.body.appendChild(modal);
-    document.body.classList.add('modal-open');
-    modal.querySelector('#composeTitle').focus();
+        <div>
+          <label class="label">Title</label>
+          <input class="input" id="composeTitle" maxlength="200" placeholder="Notification title" autofocus>
+        </div>
+        <div>
+          <label class="label">Body</label>
+          <textarea class="input" id="composeBody" rows="3" maxlength="2000" placeholder="Notification body text" style="resize:vertical"></textarea>
+        </div>
+        <div>
+          <label class="label">Image URL <span class="muted">(optional)</span></label>
+          <input class="input" id="composeImage" type="url" placeholder="https://...">
+        </div>
+        <div>
+          <label class="label">Deep link <span class="muted">(optional)</span></label>
+          <input class="input" id="composeDeepLink" maxlength="500" placeholder="/outfit/123 or /category/abc">
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn-secondary" onclick="submitNotification(false, this)">Save as draft</button>
+        <button class="btn btn-primary" onclick="submitNotification(true, this)">${ic('send')}Send now</button>
+      </div>`);
   }
 
   let composeTargetType = 'broadcast';
@@ -4225,8 +4216,7 @@
         body: JSON.stringify(payload),
       });
       toast(sendNow ? 'Notification sent' : 'Draft saved');
-      btn.closest('.modal-overlay').remove();
-      document.body.classList.remove('modal-open');
+      closeTopModal();
       loadNotifications(1);
     });
   }
