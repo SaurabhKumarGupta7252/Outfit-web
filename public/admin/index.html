@@ -1253,7 +1253,7 @@
         ? `<ul class="feed">${list.map((g) => `
             <li>
               <div class="avatar" style="width:32px;height:32px;font-size:11.5px">${esc(initials(g.email || 'guest'))}</div>
-              <div class="what"><strong>${esc(g.templateName || 'Template')}</strong><span>${esc(g.email || 'Guest session')} · ${timeAgo(g.createdAt)}</span></div>
+              <div class="what"><strong>${esc(g.templateName || 'Template')}</strong><span>${esc(g.email || 'Guest session')} · ${timeAgo(g.createdAt)}${providerNote(g)}</span></div>
               ${statusPill(g.status)}
             </li>`).join('')}</ul>`
         : emptyState('sparkle', 'No try-ons yet', 'Generations will appear here as soon as users start creating looks.');
@@ -1270,6 +1270,15 @@
     } catch (err) {
       if ($('stats')) $('stats').outerHTML = errorBox(err.message);
     }
+  }
+
+  // "· YouCam (fallback after Magic Hour)" — which provider ran a generation, for the admin only.
+  const PROVIDER_NAMES = { magic_hour: 'Magic Hour', youcam: 'YouCam' };
+  function providerNote(g) {
+    if (!g.provider) return '';
+    const failed = (g.providerAttempts || []).map((a) => PROVIDER_NAMES[a.provider] || a.provider).filter((n) => n !== (PROVIDER_NAMES[g.provider] || g.provider));
+    const tried = [...new Set(failed)];
+    return ` · ${esc(PROVIDER_NAMES[g.provider] || g.provider)}${tried.length ? ` <span title="${esc((g.providerAttempts || []).map((a) => `${a.provider}: ${a.code || ''} ${a.detail || ''}`).join('\n'))}">(fallback after ${esc(tried.join(', '))})</span>` : ''}`;
   }
 
   // ─── Categories nav ─────────────────────────────────────────────────────────
@@ -2472,6 +2481,17 @@
         <div id="mhAccountBody">${skeletonLines(2)}</div>
       </section>
 
+      <section class="card setting" style="grid-template-columns:1fr" id="providerCard">
+        <div style="display:flex;gap:14px;align-items:flex-start">
+          <span class="well" style="width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent);flex:none">${ic('sparkle')}</span>
+          <div style="flex:1">
+            <h3>Image generation provider</h3>
+            <p><em>Automatic</em> tries providers in your order and silently switches to the next one if a provider fails (no credits, outage, rate limit, job error or timeout). The user is charged once either way. <em>Force one</em> uses a single provider with no fallback.</p>
+          </div>
+        </div>
+        <div id="providerBody">${skeletonLines(2)}</div>
+      </section>
+
       ${SETTING_FIELDS.map((f) => `
         <section class="card setting">
           <div style="display:flex;gap:14px;align-items:flex-start">
@@ -2526,6 +2546,7 @@
     `;
     loadUnclaimedPreview();
     loadMagicHourAccount();
+    loadProviderRouting();
   }
 
   function stepSetting(id, d) {
@@ -2649,6 +2670,96 @@
     } catch (err) {
       if ($('mhAccountBody')) $('mhAccountBody').innerHTML = errorBox(err.message);
     }
+  }
+
+  // Provider routing: draft state edited in the card, saved as the generation_provider setting.
+  let providerInfo = null;
+  let providerDraft = null;
+
+  async function loadProviderRouting() {
+    const el = $('providerBody');
+    if (!el) return;
+    try {
+      const res = await api('/admin/generation-providers');
+      providerInfo = res.data;
+      const r = res.data.routing;
+      const ids = res.data.providers.map((p) => p.id);
+      const priority = (r.priority || []).filter((id) => ids.includes(id));
+      ids.forEach((id) => { if (!priority.includes(id)) priority.push(id); });
+      providerDraft = { mode: r.mode === 'forced' ? 'forced' : 'priority', forcedProvider: r.forcedProvider || ids[0], priority };
+      renderProviderRouting();
+    } catch (err) {
+      if ($('providerBody')) $('providerBody').innerHTML = errorBox(err.message);
+    }
+  }
+
+  function renderProviderRouting() {
+    const el = $('providerBody');
+    if (!el || !providerInfo) return;
+    const byId = Object.fromEntries(providerInfo.providers.map((p) => [p.id, p]));
+    const keyPill = (p) => p.configured
+      ? '<span class="pill pill-green">API key set</span>'
+      : '<span class="pill pill-red">No API key</span>';
+    const d = providerDraft;
+    const usable = d.mode === 'forced'
+      ? (byId[d.forcedProvider]?.configured ? [d.forcedProvider] : [])
+      : d.priority.filter((id) => byId[id]?.configured);
+
+    const body = d.mode === 'forced'
+      ? `<div class="seg" role="radiogroup" aria-label="Forced provider">
+          ${providerInfo.providers.map((p) => `<button type="button" class="${d.forcedProvider === p.id ? 'on' : ''}" onclick="setForcedProvider(${js(p.id)})">${esc(p.name)}</button>`).join('')}
+        </div>
+        <div style="margin-top:8px">${keyPill(byId[d.forcedProvider])}</div>`
+      : `<ol style="margin:0;padding:0;list-style:none;display:grid;gap:8px">
+          ${d.priority.map((id, i) => `
+            <li style="display:flex;align-items:center;gap:10px;padding:8px 12px;border:1px solid var(--line);border-radius:12px">
+              <strong style="width:22px;color:var(--muted)">${i + 1}</strong>
+              <span style="flex:1;font-weight:650">${esc(byId[id].name)}${i === 0 ? ' <span class="muted" style="font-weight:500">· primary</span>' : ' <span class="muted" style="font-weight:500">· fallback</span>'}</span>
+              ${keyPill(byId[id])}
+              <button type="button" class="btn btn-secondary btn-sm" aria-label="Move up" ${i === 0 ? 'disabled' : ''} onclick="moveProvider(${i}, -1)">↑</button>
+              <button type="button" class="btn btn-secondary btn-sm" aria-label="Move down" ${i === d.priority.length - 1 ? 'disabled' : ''} onclick="moveProvider(${i}, 1)">↓</button>
+            </li>`).join('')}
+        </ol>`;
+
+    el.innerHTML = `
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px">
+        <div class="seg" role="radiogroup" aria-label="Routing mode">
+          <button type="button" class="${d.mode === 'priority' ? 'on' : ''}" onclick="setProviderMode('priority')">Automatic (priority + fallback)</button>
+          <button type="button" class="${d.mode === 'forced' ? 'on' : ''}" onclick="setProviderMode('forced')">Force one</button>
+        </div>
+      </div>
+      ${body}
+      <p class="muted" style="margin:12px 0 0;font-size:13px">
+        ${usable.length
+          ? `New generations will use: <strong>${usable.map((id) => esc(byId[id].name)).join(' → ')}</strong>`
+          : '<span style="color:var(--danger)">No provider with an API key is selected — generations will be refused until one is set.</span>'}
+      </p>
+      <div style="margin-top:12px"><button type="button" class="btn btn-primary btn-sm" onclick="saveProviderRouting(this)">Save</button></div>`;
+  }
+
+  function setProviderMode(mode) { providerDraft.mode = mode; renderProviderRouting(); }
+  function setForcedProvider(id) { providerDraft.forcedProvider = id; renderProviderRouting(); }
+  function moveProvider(i, d) {
+    const list = providerDraft.priority;
+    const j = i + d;
+    if (j < 0 || j >= list.length) return;
+    [list[i], list[j]] = [list[j], list[i]];
+    renderProviderRouting();
+  }
+
+  async function saveProviderRouting(btn) {
+    const d = providerDraft;
+    if (d.mode === 'forced' && !providerInfo.providers.find((p) => p.id === d.forcedProvider)?.configured) {
+      const ok = await confirmDialog({
+        title: 'Force a provider without an API key?',
+        message: 'This provider has no API key on the server, so every new generation will be refused until the key is added.',
+        confirmLabel: 'Save anyway', icon: 'alert',
+      });
+      if (!ok) return;
+    }
+    await busy(btn, async () => {
+      if (await saveSetting('generation_provider', { mode: d.mode, forcedProvider: d.forcedProvider, priority: d.priority })) loadProviderRouting();
+    });
   }
 
   async function saveVersionSettings(btn) {

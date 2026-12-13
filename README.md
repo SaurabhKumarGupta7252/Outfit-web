@@ -13,6 +13,7 @@ Express backend for the AI Outfit Changer app: PostgreSQL, custom JWT auth (gues
 | Categories, templates, store products, profile, admin catalog | Implemented |
 | Image upload for guests and users (private Cloudinary storage) | Implemented |
 | Magic Hour clothes changer, 2-credit reservation, exact-once refund, result storage | Implemented (polling; no webhook) |
+| YouCam AI Clothes as a second provider, admin routing (forced or priority) with silent fallback | Implemented (polling; no webhook) |
 | Google Play credit purchases (verification, credit once, refunds sync) | Done; setup in `docs/google-play-billing.md` |
 | RTDN webhook, Play Integrity | Not yet |
 | Account deletion, OpenAPI document, automated tests | Not yet |
@@ -95,3 +96,13 @@ Notes:
 - Provider credits are read from Magic Hour's response (`credits_charged`) and stored per generation; nothing about provider pricing is hard-coded.
 - The worker runs inside the API process. All state is in the database, so a restart resumes open jobs from their stored project id.
 - Magic Hour also offers webhooks; they are not used yet because polling is still needed to detect cancelled jobs and works on a local machine.
+
+### Providers and fallback
+
+Two image providers can run a generation: Magic Hour (`MAGIC_HOUR_API_KEY`) and YouCam AI Clothes (`YOUCAM_API_KEY`, `POST /s2s/v2.0/file` uploads, then the `cloth-v4` task). A provider without an API key is skipped. The admin chooses the routing in **Settings → Image generation provider** (setting `generation_provider`):
+
+- **Force one** (`mode: "forced"`): only that provider, no fallback.
+- **Automatic** (`mode: "priority"`): providers in the admin's order. If a provider fails (out of credits, invalid key, rate limit, outage, uncertain submit, job error, cancel, no output or timeout) the same generation moves on to the next provider. The user's 2 credits are reserved once for the whole generation, so a switch never debits twice, and a refund happens only after every allowed provider has failed. Content-policy refusals (NSFW) are not retried on another provider, and neither are failures to read our own photo or template.
+- While switching, the generation is briefly `RESERVED` again in the database; the app still sees `PROCESSING`. Every attempt (provider, project id, error) is kept in `generations.provider_attempts` and returned by `GET /admin/generations`. `GET /admin/generation-providers` lists the providers, whether each has a key, and the order new generations will use.
+- YouCam accepts JPEG and PNG only: a WebP photo is converted to JPEG by Cloudinary first; a WebP garment image makes YouCam fail, so the next provider is used.
+- The time limit applies to each provider attempt, so with a fallback a generation can take up to twice as long before it is refunded.

@@ -1,5 +1,5 @@
 import { query } from '../../db/index.js';
-import { config } from '../../config/env.js';
+import { providerPlan } from '../../services/generation-providers.js';
 import { getSetting } from '../../services/settings.js';
 import { AppError, conflict, notFound } from '../../utils/errors.js';
 import { findOwnedImage, ownerClause, signedUrl } from '../images/images.service.js';
@@ -26,12 +26,19 @@ const selectGeneration = `
          t.garment_type AS template_garment_type
     FROM generations g JOIN templates t ON t.id = g.template_id`;
 
+// A generation that went back to RESERVED to switch provider is shown as still processing:
+// the switch happens on the server and the app never sees it.
+function visibleStatus(row) {
+  const switching = row.status === 'RESERVED' && Array.isArray(row.provider_attempts) && row.provider_attempts.length > 0;
+  return switching ? 'PROCESSING' : row.status;
+}
+
 export function presentGeneration(row, { withSignedUrl = false, outputImage = null } = {}) {
   const done = row.status === 'COMPLETED';
   const failed = row.status === 'REFUNDED' || row.status === 'FAILED';
   const generation = {
     id: row.id,
-    status: row.status,
+    status: visibleStatus(row),
     isFinal: done || failed,
     template: {
       id: row.template_id,
@@ -78,7 +85,13 @@ export async function listOwnedGenerations(auth, { status }, limit, offset) {
   const owner = ownerClause(auth, 'g', 1);
   const params = [owner.value];
   let filter = ' AND g.admin_hidden = false';
-  if (status) { params.push(status); filter += ` AND g.status = $${params.length}`; }
+  if (status === 'PROCESSING') {
+    // Includes generations that are switching provider, which the app sees as processing.
+    filter += ` AND (g.status = 'PROCESSING' OR (g.status = 'RESERVED' AND jsonb_array_length(g.provider_attempts) > 0))`;
+  } else if (status) {
+    params.push(status);
+    filter += ` AND g.status = $${params.length}`;
+  }
   const [list, count] = await Promise.all([
     query(
       `${selectGeneration} WHERE ${owner.sql}${filter} ORDER BY g.created_at DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
@@ -93,7 +106,7 @@ export async function listOwnedGenerations(auth, { status }, limit, offset) {
 // database call. The same Idempotency-Key always maps to the same generation, so a retried
 // request, a double tap or an app restart can never charge twice.
 export async function createGeneration(auth, { templateId, imageId, garmentType }, idempotencyKey, retryOf = null) {
-  if (!config.magicHour.configured) {
+  if (!(await providerPlan()).length) {
     throw new AppError(503, 'GENERATION_UNAVAILABLE', 'Outfit generation is not configured on the server.');
   }
 
