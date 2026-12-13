@@ -391,6 +391,8 @@ adminRouter.get('/users/:id/generations', validate({
       outputImageId: g.output_image_id,
       outputUrl: g.output_image_id ? `/api/v1/admin/images/${g.output_image_id}/content` : null,
       creditsCharged: g.application_credits,
+      provider: g.provider,
+      providerAttempts: g.provider_attempts || [],
       createdAt: g.created_at,
       completedAt: g.completed_at,
     })),
@@ -580,6 +582,15 @@ adminRouter.get('/magic-hour-account', async (_req, res) => {
     ok(res, { account });
   } catch (err) {
     ok(res, { error: err.message, code: err.code || 'magic_hour_error' });
+  }
+});
+
+adminRouter.get('/youcam-account', async (_req, res) => {
+  try {
+    const { getCredits } = await import('../../services/youcam.js');
+    ok(res, { account: await getCredits() });
+  } catch (err) {
+    ok(res, { error: err.message, code: err.code || 'youcam_error' });
   }
 });
 

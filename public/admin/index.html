@@ -2481,6 +2481,15 @@
         <div id="mhAccountBody">${skeletonLines(2)}</div>
       </section>
 
+      <section class="card setting" style="grid-template-columns:1fr" id="ycAccountCard">
+        <div style="display:flex;gap:14px;align-items:flex-start">
+          <span class="well" style="width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--gold-soft);color:var(--gold-ink);flex:none">${ic('sparkle')}</span>
+          <div style="flex:1"><h3>YouCam Account</h3><p>Units left on the YouCam API — 2 units per outfit generation.</p></div>
+          <button class="btn btn-secondary btn-sm" onclick="loadYouCamAccount()" title="Refresh">${ic('history')}</button>
+        </div>
+        <div id="ycAccountBody">${skeletonLines(2)}</div>
+      </section>
+
       <section class="card setting" style="grid-template-columns:1fr" id="providerCard">
         <div style="display:flex;gap:14px;align-items:flex-start">
           <span class="well" style="width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent);flex:none">${ic('sparkle')}</span>
@@ -2547,6 +2556,26 @@
     loadUnclaimedPreview();
     loadMagicHourAccount();
     loadProviderRouting();
+    loadYouCamAccount();
+  }
+
+  async function loadYouCamAccount() {
+    const el = $('ycAccountBody');
+    if (!el) return;
+    el.innerHTML = skeletonLines(2);
+    try {
+      const res = await api('/admin/youcam-account');
+      if (!$('ycAccountBody')) return;
+      if (res.data.error) { el.innerHTML = errorBox(res.data.error); return; }
+      const a = res.data.account;
+      const names = { ApiSubsToken: 'Subscription', ApiPaygToken: 'Pay as you go' };
+      el.innerHTML = `<div class="mini-stats">
+          <div class="mini accent"><div class="v">${fmt(a.total)}</div><div class="l">Units available</div></div>
+          ${a.entries.map((e) => `<div class="mini"><div class="v">${fmt(e.amount)}</div><div class="l">${esc(names[e.type] || e.type)}${e.expiresAt ? ' · expires ' + new Date(e.expiresAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : ''}</div></div>`).join('')}
+        </div>`;
+    } catch (err) {
+      if ($('ycAccountBody')) $('ycAccountBody').innerHTML = errorBox(err.message);
+    }
   }
 
   function stepSetting(id, d) {
@@ -3174,6 +3203,7 @@
               <div class="body">
                 <div class="name" title="${esc(g.templateName)}">${esc(g.templateName)}</div>
                 <div class="meta">${statusPill(g.status)}<span>${fmtDate(g.createdAt)} · ${fmtTime(g.createdAt)}</span></div>
+                ${g.provider ? `<div class="meta"><span class="pill plain" style="background:var(--surface-2);color:var(--ink)">${esc(PROVIDER_NAMES[g.provider] || g.provider)}</span><span>${providerNote(g).replace(/^ · [^<(]*/, '')}</span></div>` : ''}
                 <div class="meta"><span class="credits" style="font-weight:650">${coin()}${plural(g.creditsCharged, 'credit')}</span></div>
                 ${g.adminHiddenReason ? `<div class="meta" style="color:var(--danger-deep)">Reason: ${esc(g.adminHiddenReason)}</div>` : ''}
               </div>
