@@ -1,4 +1,5 @@
 import { query, withTransaction } from '../../db/index.js';
+import { logger } from '../../logger.js';
 import { sendToTokens } from '../../services/fcm.js';
 
 export function presentNotification(row) {
@@ -84,19 +85,32 @@ export async function sendNotification(notificationId, adminUserId) {
   if (!notif) return null;
 
   // Step 2: Dispatch FCM push notifications (outside transaction — network call).
-  dispatchFcm(notif).catch(() => {}); // fire-and-forget; errors tracked in DB
+  dispatchFcm(notif).catch((err) => logger.error({ err, notificationId: notif.id }, 'FCM dispatch failed'));
   return notif;
 }
 
 /** Send FCM to all device tokens for a notification's recipients, track delivery. */
 async function dispatchFcm(notif) {
   // Get all user_notification rows for this notification along with device tokens.
+  // device_installations has no user_id: a user reaches an installation through its own guest
+  // session (shadow guest row), a guest session merged into the account, or a live refresh token.
   const { rows: recipients } = await query(
-    `SELECT un.id AS un_id, un.user_id,
+    `WITH user_devices AS (
+       SELECT u.id AS user_id, gs.installation_id
+         FROM users u JOIN guest_sessions gs ON gs.id = u.guest_session_id
+       UNION
+       SELECT gs.linked_user_id, gs.installation_id
+         FROM guest_sessions gs WHERE gs.linked_user_id IS NOT NULL
+       UNION
+       SELECT rt.user_id, rt.installation_id
+         FROM refresh_tokens rt
+        WHERE rt.installation_id IS NOT NULL AND rt.revoked_at IS NULL AND rt.expires_at > now()
+     )
+     SELECT un.id AS un_id, un.user_id,
             array_remove(array_agg(DISTINCT di.fcm_token), NULL) AS tokens
        FROM user_notifications un
-       LEFT JOIN device_installations di
-            ON di.user_id = un.user_id AND di.fcm_token IS NOT NULL AND di.deleted_at IS NULL
+       LEFT JOIN user_devices ud ON ud.user_id = un.user_id
+       LEFT JOIN device_installations di ON di.id = ud.installation_id AND di.fcm_token IS NOT NULL
       WHERE un.notification_id = $1
       GROUP BY un.id, un.user_id`,
     [notif.id],
@@ -124,23 +138,13 @@ async function dispatchFcm(notif) {
     );
   }
 
-  if (!allTokens.length) {
-    // No tokens at all — update aggregate counts and return.
-    await query(
-      `UPDATE notifications SET fcm_total = $2, fcm_sent = 0, fcm_failed = 0
-       WHERE id = $1`,
-      [notif.id, recipients.length],
-    );
-    return;
-  }
-
   // Send via FCM.
-  const { results } = await sendToTokens(allTokens, {
+  const { results } = allTokens.length ? await sendToTokens(allTokens, {
     title: notif.title,
     body: notif.body,
     imageUrl: notif.image_url ?? undefined,
     deepLink: notif.deep_link ?? undefined,
-  });
+  }) : { results: [] };
 
   // Update each user_notification with the best result for that user.
   for (const result of results) {
