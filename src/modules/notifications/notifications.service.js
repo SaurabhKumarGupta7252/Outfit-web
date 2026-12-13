@@ -92,16 +92,14 @@ export async function sendNotification(notificationId, adminUserId) {
 /** Send FCM to all device tokens for a notification's recipients, track delivery. */
 async function dispatchFcm(notif) {
   // Get all user_notification rows for this notification along with device tokens.
-  // device_installations has no user_id: a user reaches an installation through its own guest
-  // session (shadow guest row), a guest session merged into the account, or a live refresh token.
+  // device_installations has no user_id. A guest reaches its phone through its active guest
+  // session; a signed-in user only through a live refresh token, so signing out (which revokes
+  // it) stops that user's pushes to the phone. A merged guest session is deliberately not a link.
   const { rows: recipients } = await query(
     `WITH user_devices AS (
        SELECT u.id AS user_id, gs.installation_id
          FROM users u JOIN guest_sessions gs ON gs.id = u.guest_session_id
         WHERE gs.status = 'active'
-       UNION
-       SELECT gs.linked_user_id, gs.installation_id
-         FROM guest_sessions gs WHERE gs.linked_user_id IS NOT NULL
        UNION
        SELECT rt.user_id, rt.installation_id
          FROM refresh_tokens rt
