@@ -45,4 +45,23 @@ devicesRouter.post('/attest', requireAuth, validate({ body: z.object({ integrity
   ok(res, { status: 'NOT_CONFIGURED', verified: false, serviceAccountPresent: config.googlePlay.hasServiceAccount });
 });
 
+// Register or refresh the FCM push token for the current device installation.
+devicesRouter.post(
+  '/fcm-token',
+  requireAuth,
+  validate({ body: z.object({ fcmToken: z.string().min(1).max(4096) }) }),
+  async (req, res) => {
+    if (!req.auth.installationId) {
+      return ok(res, { updated: false });
+    }
+    const { rowCount } = await query(
+      `UPDATE device_installations
+          SET fcm_token = $2, fcm_token_set_at = now()
+        WHERE id = $1 AND (fcm_token IS DISTINCT FROM $2)`,
+      [req.auth.installationId, req.valid.body.fcmToken],
+    );
+    ok(res, { updated: rowCount > 0 });
+  },
+);
+
 export default devicesRouter;

@@ -23,6 +23,7 @@ import storeRouter from './modules/store/store.routes.js';
 import templateImagesRouter from './modules/template-images/template-images.routes.js';
 import templatesRouter from './modules/templates/templates.routes.js';
 import usersRouter from './modules/users/users.routes.js';
+import notificationsRouter from './modules/notifications/notifications.routes.js';
 import walletRouter from './modules/wallet/wallet.routes.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -94,6 +95,7 @@ export function createApp() {
   api.use('/users', usersRouter);
   api.use('/devices', devicesRouter);
   api.use('/wallet', walletRouter);
+  api.use('/notifications', notificationsRouter);
   api.use('/categories', categoriesRouter);
   api.use('/templates', templatesRouter);
   api.use('/template-images', templateImagesRouter);

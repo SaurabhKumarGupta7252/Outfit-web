@@ -18,6 +18,7 @@ import { bulkUploadTemplates, getCategoryTree, getTemplatesForCategory, uploadTe
 import { fetchImageBytes, storeBuffer } from '../images/images.service.js';
 import { hashPassword } from '../../security/password.js';
 import { getSetting } from '../../services/settings.js';
+import { createNotification, sendNotification, deleteNotification, presentNotification } from '../notifications/notifications.service.js';
 
 const idParams = z.object({ id: z.string().uuid() });
 const httpsUrl = z.string().url().max(2048).startsWith('https://');
@@ -947,6 +948,80 @@ adminRouter.post('/users/:id/adjust-credits', validate({
 
   const { rows: [w] } = await query('SELECT * FROM wallets WHERE user_id = $1', [id]);
   ok(res, { wallet: presentWallet(w) });
+});
+
+// ─── Notifications ──────────────────────────────────────────────────────────
+
+adminRouter.get('/notifications', validate({
+  query: z.object({
+    ...paginationQuery,
+    status: z.enum(['draft', 'sent', 'failed']).optional(),
+  }),
+}), async (req, res) => {
+  const { status, ...page } = req.valid.query;
+  const params = [];
+  let filter = '';
+  if (status) { params.push(status); filter = `WHERE n.status = $${params.length}`; }
+  const [list, count] = await Promise.all([
+    query(
+      `SELECT n.*, u.email AS sent_by_email,
+              tu.email AS target_email, tu.display_name AS target_name
+         FROM notifications n
+         LEFT JOIN users u ON u.id = n.sent_by
+         LEFT JOIN users tu ON tu.id = n.target_user_id
+        ${filter} ORDER BY n.created_at DESC
+        LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+      [...params, page.limit, offsetOf(page)],
+    ),
+    query(`SELECT count(*)::int AS total FROM notifications n ${filter}`, params),
+  ]);
+  ok(res, {
+    notifications: list.rows.map((row) => ({
+      ...presentNotification(row),
+      sentByEmail: row.sent_by_email ?? null,
+      targetEmail: row.target_email ?? null,
+      targetName: row.target_name ?? null,
+    })),
+  }, { meta: pageMeta(page, count.rows[0].total) });
+});
+
+adminRouter.post('/notifications', validate({
+  body: z.object({
+    title: z.string().trim().min(1).max(200),
+    body: z.string().trim().min(1).max(2000),
+    imageUrl: z.string().url().max(2048).nullable().optional(),
+    deepLink: z.string().max(500).nullable().optional(),
+    targetType: z.enum(['broadcast', 'user']).default('broadcast'),
+    targetUserId: z.coerce.number().int().positive().optional(),
+    sendNow: z.boolean().default(false),
+  }).strict().refine(
+    (d) => d.targetType !== 'user' || d.targetUserId,
+    { message: 'targetUserId is required when targetType is user' },
+  ),
+}), async (req, res) => {
+  const { sendNow, ...data } = req.valid.body;
+  const notif = await createNotification(data);
+  if (sendNow) {
+    const sent = await sendNotification(notif.id, req.auth.userId);
+    return ok(res, { notification: presentNotification(sent) }, { status: 201 });
+  }
+  ok(res, { notification: presentNotification(notif) }, { status: 201 });
+});
+
+adminRouter.post('/notifications/:id/send', validate({
+  params: z.object({ id: z.string().uuid() }),
+}), async (req, res) => {
+  const sent = await sendNotification(req.valid.params.id, req.auth.userId);
+  if (!sent) throw notFound('Notification not found.');
+  ok(res, { notification: presentNotification(sent) });
+});
+
+adminRouter.delete('/notifications/:id', validate({
+  params: z.object({ id: z.string().uuid() }),
+}), async (req, res) => {
+  const deleted = await deleteNotification(req.valid.params.id);
+  if (!deleted) throw notFound('Notification not found.');
+  ok(res, { deleted: true });
 });
 
 export default adminRouter;
