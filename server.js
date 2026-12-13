@@ -1,9 +1,17 @@
 import { config } from './src/config/env.js';
 import { createApp } from './src/app.js';
-import { pool } from './src/db/index.js';
+import { migrate } from 'drizzle-orm/node-postgres/migrator';
+import { db, pool } from './src/db/index.js';
 import { logger } from './src/logger.js';
 import { startGenerationWorker } from './src/modules/generations/generations.worker.js';
 import { startVoidedSync } from './src/modules/purchases/purchases.service.js';
+
+// Applied before listening: if a migration fails the new deploy never comes up and the
+// previous one keeps serving.
+if (config.runMigrationsOnStart) {
+  await migrate(db, { migrationsFolder: './drizzle' });
+  logger.info('Database migrations applied');
+}
 
 const app = createApp();
 
