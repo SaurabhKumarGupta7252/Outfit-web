@@ -98,6 +98,7 @@ async function dispatchFcm(notif) {
     `WITH user_devices AS (
        SELECT u.id AS user_id, gs.installation_id
          FROM users u JOIN guest_sessions gs ON gs.id = u.guest_session_id
+        WHERE gs.status = 'active'
        UNION
        SELECT gs.linked_user_id, gs.installation_id
          FROM guest_sessions gs WHERE gs.linked_user_id IS NOT NULL
@@ -118,15 +119,16 @@ async function dispatchFcm(notif) {
 
   if (!recipients.length) return;
 
-  // Build flat token → un_id map.
-  const tokenToUnId = {};
-  const allTokens = [];
+  // One device can belong to several recipients (a guest account and the account it was
+  // merged into), so send each token once and record the result on every recipient it covers.
+  const tokenToUnIds = new Map();
   for (const r of recipients) {
     for (const token of r.tokens) {
-      tokenToUnId[token] = r.un_id;
-      allTokens.push(token);
+      if (!tokenToUnIds.has(token)) tokenToUnIds.set(token, []);
+      tokenToUnIds.get(token).push(r.un_id);
     }
   }
+  const allTokens = [...tokenToUnIds.keys()];
 
   // Mark users with no token as no_token.
   const noTokenIds = recipients.filter((r) => !r.tokens.length).map((r) => r.un_id);
@@ -148,21 +150,21 @@ async function dispatchFcm(notif) {
 
   // Update each user_notification with the best result for that user.
   for (const result of results) {
-    const unId = tokenToUnId[result.token];
-    if (!unId) continue;
+    const unIds = tokenToUnIds.get(result.token);
+    if (!unIds) continue;
     if (result.success) {
       await query(
         `UPDATE user_notifications
             SET fcm_status = 'sent', fcm_message_id = $2, fcm_sent_at = now()
-          WHERE id = $1 AND (fcm_status IS NULL OR fcm_status = 'pending' OR fcm_status = 'failed')`,
-        [unId, result.messageId],
+          WHERE id = ANY($1::uuid[]) AND (fcm_status IS NULL OR fcm_status = 'pending' OR fcm_status = 'failed')`,
+        [unIds, result.messageId],
       );
     } else {
       await query(
         `UPDATE user_notifications
             SET fcm_status = 'failed', fcm_error = $2
-          WHERE id = $1 AND (fcm_status IS NULL OR fcm_status = 'pending')`,
-        [unId, result.error],
+          WHERE id = ANY($1::uuid[]) AND (fcm_status IS NULL OR fcm_status = 'pending')`,
+        [unIds, result.error],
       );
       // Also prune invalid tokens.
       if (result.error === 'messaging/registration-token-not-registered' || result.error === 'messaging/invalid-registration-token') {
