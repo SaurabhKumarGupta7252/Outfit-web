@@ -27,7 +27,7 @@ function apiKey() {
   return key;
 }
 
-async function request(method, path, body) {
+async function request(method, path, body, { raw = false } = {}) {
   let response;
   try {
     response = await fetch(`${config.youcam.baseUrl}${path}`, {
@@ -56,7 +56,7 @@ async function request(method, path, body) {
       uncertain: response.status >= 500,
     });
   }
-  return json?.data ?? null;
+  return raw ? json : (json?.data ?? null);
 }
 
 const mimeByExtension = { jpg: 'image/jpeg', png: 'image/png' };
@@ -113,4 +113,15 @@ export async function getClothesTask(id) {
     error: data?.error || null,
     errorMessage: data?.error_message || null,
   };
+}
+
+// Remaining units: GET /s2s/v1.0/client/credit -> results[].{type, amount_dec, expiry}.
+export async function getCredits() {
+  const json = await request('GET', '/s2s/v1.0/client/credit', null, { raw: true });
+  const entries = (Array.isArray(json?.results) ? json.results : []).map((r) => ({
+    type: r.type,
+    amount: Number(r.amount_dec ?? r.amount ?? 0),
+    expiresAt: r.expiry ? new Date(r.expiry).toISOString() : null,
+  }));
+  return { total: entries.reduce((sum, e) => sum + e.amount, 0), entries };
 }
