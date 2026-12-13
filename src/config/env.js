@@ -41,6 +41,12 @@ export const config = {
     requestTimeoutMs: int('MAGIC_HOUR_REQUEST_TIMEOUT_MS', 30000),
     pollIntervalMs: int('GENERATION_POLL_INTERVAL_MS', 4000),
   },
+  youcam: {
+    configured: Boolean(process.env.YOUCAM_API_KEY),
+    baseUrl: (process.env.YOUCAM_BASE_URL || 'https://yce-api-01.makeupar.com').replace(/\/+$/, ''),
+    clothTask: process.env.YOUCAM_CLOTH_TASK || 'cloth-v4',
+    requestTimeoutMs: int('YOUCAM_REQUEST_TIMEOUT_MS', 30000),
+  },
   firebase: {
     configured: Boolean(process.env.FIREBASE_SERVICE_ACCOUNT_JSON),
     serviceAccountJson: process.env.FIREBASE_SERVICE_ACCOUNT_JSON || '{}',

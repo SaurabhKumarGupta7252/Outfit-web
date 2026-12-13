@@ -18,6 +18,7 @@ import { bulkUploadTemplates, getCategoryTree, getTemplatesForCategory, uploadTe
 import { fetchImageBytes, storeBuffer } from '../images/images.service.js';
 import { hashPassword } from '../../security/password.js';
 import { getSetting } from '../../services/settings.js';
+import { isConfigured, providerIds, providerLabels, routingOrder } from '../../services/generation-providers.js';
 import { createNotification, sendNotification, deleteNotification, presentNotification } from '../notifications/notifications.service.js';
 
 const idParams = z.object({ id: z.string().uuid() });
@@ -469,6 +470,7 @@ adminRouter.get('/generations', validate({ query: generationsQuery }), async (re
       provider: row.provider,
       providerProjectId: row.provider_project_id,
       providerCredits: row.provider_credits,
+      providerAttempts: row.provider_attempts || [],
       errorCode: row.error_code,
       errorMessage: row.error_message,
       createdAt: row.created_at,
@@ -581,6 +583,18 @@ adminRouter.get('/magic-hour-account', async (_req, res) => {
   }
 });
 
+// ─── Generation providers ───────────────────────────────────────────────────
+
+// Which providers have an API key, and the order the current routing would use.
+adminRouter.get('/generation-providers', async (_req, res) => {
+  const routing = await getSetting('generation_provider');
+  ok(res, {
+    providers: providerIds.map((id) => ({ id, name: providerLabels[id], configured: isConfigured(id) })),
+    routing,
+    effectiveOrder: routingOrder(routing).filter(isConfigured),
+  });
+});
+
 // ─── Settings ────────────────────────────────────────────────────────────────
 
 const EDITABLE_SETTINGS = {
@@ -595,6 +609,12 @@ const EDITABLE_SETTINGS = {
     enabled: z.boolean(),
     message: z.string().max(200).optional(),
   }),
+  generation_provider: z.object({
+    mode: z.enum(['priority', 'forced']),
+    forcedProvider: z.enum(providerIds),
+    priority: z.array(z.enum(providerIds)).min(1).max(providerIds.length)
+      .refine((list) => new Set(list).size === list.length, 'Each provider can appear only once.'),
+  }),
 };
 
 adminRouter.get('/settings', async (_req, res) => {
@@ -604,6 +624,7 @@ adminRouter.get('/settings', async (_req, res) => {
     free_credits: { amount: 25 }, generation_cost: { credits: 2 }, free_grant_limits: { maxGrantsPerIpPerDay: 3 },
     app_version: { minVersion: '1.0.0', latestVersion: '1.0.0' },
     maintenance: { enabled: false, message: 'We are upgrading. Back shortly.' },
+    generation_provider: { mode: 'priority', forcedProvider: 'magic_hour', priority: ['magic_hour', 'youcam'] },
   };
   const merged = Object.fromEntries(
     Object.keys(defaults).map((k) => [k, { ...defaults[k], ...stored[k] }]),

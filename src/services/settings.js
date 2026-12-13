@@ -9,6 +9,9 @@ const defaults = {
   app_version: { minVersion: '1.0.0', latestVersion: '1.0.0' },
   maintenance: { enabled: false, message: 'We are upgrading. Back shortly.' },
   ad_reward: { credits: 2, cooldownSeconds: 60, maxPerDay: 10 },
+  // mode 'forced' uses only forcedProvider; mode 'priority' tries providers in order and
+  // falls back to the next one when a provider fails.
+  generation_provider: { mode: 'priority', forcedProvider: 'magic_hour', priority: ['magic_hour', 'youcam'] },
 };
 
 const cacheTtlMs = 30 * 1000;

@@ -1,7 +1,7 @@
 import { query } from '../../db/index.js';
 import { config } from '../../config/env.js';
 import { logger } from '../../logger.js';
-import * as magicHour from '../../services/magic-hour.js';
+import { getProvider, nextProvider } from '../../services/generation-providers.js';
 import { providerGarmentType } from './garment-type.js';
 import { getSetting } from '../../services/settings.js';
 import { destroyStored, fetchImageBytes, saveImage, sniffImageType } from '../images/images.service.js';
@@ -10,9 +10,15 @@ import { destroyStored, fetchImageBytes, saveImage, sniffImageType } from '../im
 // or restart the worker continues from the stored provider project id instead of submitting
 // the job again.
 //
-//   RESERVED   -> submit(): upload both images to Magic Hour, create the job, store its id
+//   RESERVED   -> submit(): pick a provider, upload both images, create the job, store its id
 //   SUBMITTED  -> poll():   read the job status until it finishes
 //   PROCESSING -> poll()
+//
+// Provider fallback: when a provider fails for a reason another provider could get past
+// (no credits, outage, rate limit, job error, timeout) the generation moves on to the next
+// provider allowed by the admin's routing. The user's credit reservation is the same the
+// whole time, so there is exactly one debit and at most one refund. Every attempt is kept
+// in generations.provider_attempts for the admin.
 //
 // A row is "claimed" with poll_locked_until so two workers never handle it at once.
 
@@ -39,17 +45,28 @@ function requireType(buffer, label) {
   return type;
 }
 
-function submitFailureCode(error) {
-  if (!(error instanceof magicHour.MagicHourError)) return 'PROVIDER_ERROR';
-  if (error.uncertain) return 'PROVIDER_SUBMIT_UNCERTAIN';
-  if (error.status === 401 || error.status === 402 || error.code === 'not_configured') return 'PROVIDER_UNAVAILABLE';
-  if (error.status === 400 || error.status === 422) return 'PROVIDER_REJECTED';
-  return 'PROVIDER_ERROR';
+function attemptRecord(provider, failure, projectId = null) {
+  return {
+    provider,
+    projectId,
+    code: failure?.code ?? null,
+    detail: failure?.detail ? String(failure.detail).slice(0, 300) : null,
+    at: new Date().toISOString(),
+  };
+}
+
+async function recordAttempt(id, attempt) {
+  await query(
+    `UPDATE generations SET provider_attempts = provider_attempts || $2::jsonb,
+            provider = CASE WHEN provider_project_id IS NULL THEN $3 ELSE provider END, updated_at = now()
+      WHERE id = $1`,
+    [id, JSON.stringify([attempt]), attempt.provider],
+  );
 }
 
 async function submit(id) {
   const { rows: [generation] } = await query(
-    `UPDATE generations SET poll_locked_until = now() + interval '5 minutes'
+    `UPDATE generations SET poll_locked_until = now() + interval '10 minutes'
       WHERE id = $1 AND status = 'RESERVED' AND provider_project_id IS NULL
         AND (poll_locked_until IS NULL OR poll_locked_until < now())
       RETURNING *`,
@@ -57,65 +74,102 @@ async function submit(id) {
   );
   if (!generation) return;
 
-  let personPath;
-  let garmentPath;
-  let garmentType;
+  const attempts = Array.isArray(generation.provider_attempts) ? [...generation.provider_attempts] : [];
+  let providerId = await nextProvider(attempts);
+  if (!providerId) {
+    const last = attempts.at(-1);
+    await refund(id, last?.code || 'PROVIDER_UNAVAILABLE', last?.detail || 'No generation provider is available.');
+    return;
+  }
+
+  // Our own inputs are prepared once and shared by every provider attempt.
+  let inputs;
   try {
     const { rows: [template] } = await query('SELECT garment_image_path, garment_type FROM templates WHERE id = $1', [generation.template_id]);
     const { rows: [image] } = await query('SELECT * FROM images WHERE id = $1 AND deleted_at IS NULL', [generation.uploaded_image_id]);
     if (!template?.garment_image_path || !image) throw new Error('Template or photo is no longer available.');
-    // The user's fit zone wins; auto (NULL) falls back to the template's garment type.
-    garmentType = providerGarmentType(generation.garment_type, template.garment_type);
-
     const [person, garment] = await Promise.all([fetchImageBytes(image), fetchGarment(template.garment_image_path)]);
-    [personPath, garmentPath] = await Promise.all([
-      magicHour.uploadImage(person.body, requireType(person.body, 'Photo').extension),
-      magicHour.uploadImage(garment, requireType(garment, 'Garment image').extension),
-    ]);
-  } catch (error) {
-    // Nothing has been submitted yet, so failing here is safe.
-    const code = error instanceof magicHour.MagicHourError && (error.status === 401 || error.status === 402 || error.code === 'not_configured')
-      ? 'PROVIDER_UNAVAILABLE' : 'PREPARATION_FAILED';
-    await refund(id, code, error.message);
-    return;
-  }
-
-  let project;
-  try {
-    project = await magicHour.createClothesChange({
-      personFilePath: personPath,
-      garmentFilePath: garmentPath,
-      garmentType,
+    inputs = {
+      person: { body: person.body, extension: requireType(person.body, 'Photo').extension, image },
+      garment: { body: garment, extension: requireType(garment, 'Garment image').extension },
+      // The user's fit zone wins; auto (NULL) falls back to the template's garment type.
+      garmentType: providerGarmentType(generation.garment_type, template.garment_type),
       name: `generation-${id}`,
-    });
+    };
   } catch (error) {
-    // The create call is never repeated automatically. If Magic Hour may have accepted it
-    // (timeout, dropped connection, 5xx) the user is refunded and the job name above lets
-    // the generation be matched in the Magic Hour dashboard.
-    const code = submitFailureCode(error);
-    if (code === 'PROVIDER_SUBMIT_UNCERTAIN' || code === 'PROVIDER_UNAVAILABLE') {
-      logger.error({ generationId: id, code, status: error.status, providerCode: error.code }, 'Magic Hour submission problem needs attention');
-    }
-    await refund(id, code, `${error.code || ''} ${error.message}`.trim());
+    // Nothing has been submitted yet, so failing here is safe. No provider would do better.
+    await refund(id, 'PREPARATION_FAILED', error.message);
     return;
   }
 
-  try {
-    await query(
-      `UPDATE generations
-          SET status = 'SUBMITTED', provider_project_id = $2, provider_credits = $3,
-              submitted_at = now(), updated_at = now(), poll_locked_until = NULL
-        WHERE id = $1`,
-      [id, project.id, project.creditsCharged],
-    );
-  } catch (error) {
-    logger.error({ generationId: id, providerProjectId: project.id, err: error }, 'Could not store Magic Hour project id');
+  while (providerId) {
+    const provider = getProvider(providerId);
+    let project;
+    try {
+      project = await provider.submit(inputs);
+    } catch (error) {
+      // A create call is never repeated on the same provider. If it may have been accepted
+      // (timeout, dropped connection, 5xx) the job name lets it be found in that dashboard.
+      const failure = provider.failure(error);
+      const attempt = attemptRecord(providerId, failure);
+      attempts.push(attempt);
+      await recordAttempt(id, attempt);
+      if (['PROVIDER_SUBMIT_UNCERTAIN', 'PROVIDER_UNAVAILABLE'].includes(failure.code)) {
+        logger.error({ generationId: id, provider: providerId, code: failure.code, status: error.status, providerCode: error.code },
+          'Generation provider submission problem needs attention');
+      }
+      const next = failure.fallback ? await nextProvider(attempts) : null;
+      if (!next) {
+        await refund(id, failure.code, `${providerId}: ${failure.detail}`);
+        return;
+      }
+      logger.warn({ generationId: id, from: providerId, to: next, code: failure.code }, 'Switching generation provider');
+      providerId = next;
+      continue;
+    }
+
+    try {
+      await query(
+        `UPDATE generations
+            SET status = 'SUBMITTED', provider = $2, provider_project_id = $3, provider_credits = $4,
+                submitted_at = now(), updated_at = now(), poll_locked_until = NULL
+          WHERE id = $1`,
+        [id, providerId, project.id, project.creditsCharged],
+      );
+    } catch (error) {
+      logger.error({ generationId: id, provider: providerId, providerProjectId: project.id, err: error }, 'Could not store provider project id');
+    }
+    return;
   }
 }
 
-async function complete(generation, project) {
-  const url = project.downloads[0]?.url;
-  if (!url) return refund(generation.id, 'PROVIDER_NO_OUTPUT', 'Completed without a download URL.');
+// Sends a submitted generation back to RESERVED for the next provider, or refunds it when
+// no provider is left. Returns once the row has moved on either way.
+async function failOver(generation, failure) {
+  const attempt = attemptRecord(generation.provider, failure, generation.provider_project_id);
+  const attempts = [...(generation.provider_attempts || []), attempt];
+  const next = failure.fallback ? await nextProvider(attempts) : null;
+  if (!next) {
+    await recordAttempt(generation.id, attempt);
+    await refund(generation.id, failure.code, `${generation.provider}: ${failure.detail}`);
+    return;
+  }
+
+  const { rowCount } = await query(
+    `UPDATE generations
+        SET status = 'RESERVED', provider_project_id = NULL, provider_credits = NULL, submitted_at = NULL,
+            provider_attempts = provider_attempts || $2::jsonb, updated_at = now(), poll_locked_until = NULL
+      WHERE id = $1 AND status IN ('SUBMITTED', 'PROCESSING')`,
+    [generation.id, JSON.stringify([attempt])],
+  );
+  if (rowCount) {
+    logger.warn({ generationId: generation.id, from: generation.provider, to: next, code: failure.code }, 'Switching generation provider');
+    kickGeneration(generation.id);
+  }
+}
+
+async function complete(generation, url, creditsCharged) {
+  if (!url) return failOver(generation, { code: 'PROVIDER_NO_OUTPUT', detail: 'Completed without a download URL.', fallback: true });
 
   // Provider URLs expire, so the result is copied into our own private storage.
   const response = await fetch(url, { signal: AbortSignal.timeout(60000) });
@@ -127,7 +181,7 @@ async function complete(generation, project) {
   const { rows: [current] } = await query('SELECT user_id, guest_session_id FROM generations WHERE id = $1', [generation.id]);
   const image = await saveImage(body, { userId: current.user_id, guestSessionId: current.guest_session_id }, 'result', type.mime);
 
-  const { rows } = await query('SELECT fn_commit_generation($1, $2, $3) AS committed', [generation.id, image.id, project.creditsCharged]);
+  const { rows } = await query('SELECT fn_commit_generation($1, $2, $3) AS committed', [generation.id, image.id, creditsCharged]);
   if (!rows[0].committed) {
     await query('UPDATE images SET deleted_at = now() WHERE id = $1', [image.id]);
     await destroyStored(image.public_id);
@@ -137,38 +191,39 @@ async function complete(generation, project) {
 async function poll(generation, timeoutMinutes) {
   const ageMinutes = (Date.now() - new Date(generation.submitted_at || generation.created_at).getTime()) / 60000;
   const timedOut = ageMinutes > timeoutMinutes;
+  const provider = getProvider(generation.provider);
+  if (!provider) {
+    await refund(generation.id, 'PROVIDER_ERROR', `Unknown provider ${generation.provider}.`);
+    return;
+  }
 
   let project;
   try {
-    project = await magicHour.getImageProject(generation.provider_project_id);
+    project = await provider.status(generation.provider_project_id);
   } catch (error) {
-    logger.warn({ generationId: generation.id, providerCode: error.code }, 'Magic Hour status check failed');
-    if (timedOut) await refund(generation.id, 'PROVIDER_TIMEOUT', 'Status could not be read before the time limit.');
+    logger.warn({ generationId: generation.id, provider: generation.provider, providerCode: error.code }, 'Provider status check failed');
+    if (timedOut) await failOver(generation, { code: 'PROVIDER_TIMEOUT', detail: 'Status could not be read before the time limit.', fallback: true });
     return;
   }
 
-  if (project.status === 'complete') {
+  if (project.state === 'complete') {
     try {
-      await complete(generation, project);
+      await complete(generation, project.url, project.creditsCharged);
     } catch (error) {
       logger.warn({ generationId: generation.id, err: error }, 'Could not store generation result yet');
-      if (timedOut) await refund(generation.id, 'PROVIDER_NO_OUTPUT', error.message);
+      if (timedOut) await failOver(generation, { code: 'PROVIDER_NO_OUTPUT', detail: error.message, fallback: true });
     }
     return;
   }
-  if (project.status === 'error') {
-    await refund(generation.id, 'PROVIDER_ERROR', `${project.error?.code || ''} ${project.error?.message || ''}`.trim());
-    return;
-  }
-  if (project.status === 'canceled') {
-    await refund(generation.id, 'PROVIDER_CANCELED', 'Canceled at the provider.');
+  if (project.state === 'failed') {
+    await failOver(generation, project.failure);
     return;
   }
   if (timedOut) {
-    await refund(generation.id, 'PROVIDER_TIMEOUT', `Still ${project.status} after ${timeoutMinutes} minutes.`);
+    await failOver(generation, { code: 'PROVIDER_TIMEOUT', detail: `Still ${project.state} after ${timeoutMinutes} minutes.`, fallback: true });
     return;
   }
-  if (project.status === 'rendering' && generation.status === 'SUBMITTED') {
+  if (project.state === 'rendering' && generation.status === 'SUBMITTED') {
     await query(`UPDATE generations SET status = 'PROCESSING', updated_at = now() WHERE id = $1 AND status = 'SUBMITTED'`, [generation.id]);
   }
 }
@@ -203,11 +258,23 @@ export async function runWorkerOnce() {
       }
     }
 
-    // Reservations that never reached Magic Hour (for example the server stopped mid-submit).
+    // Reservations nobody has claimed (the in-process kick was lost, e.g. by a restart right
+    // after a provider switch) are submitted. submit() claims them, so this cannot double up.
+    const { rows: waiting } = await query(
+      `SELECT id FROM generations
+        WHERE status = 'RESERVED' AND poll_locked_until IS NULL
+          AND updated_at < now() - interval '20 seconds' AND updated_at > now() - interval '6 minutes'
+        LIMIT 10`,
+    );
+    for (const { id } of waiting) kickGeneration(id);
+
+    // Reservations stuck for minutes: a submit that was claimed but never finished (the server
+    // stopped mid-submit, so the provider may have the job and it is not sent again) or one
+    // that could never be claimed. The user is refunded.
     const { rows: stale } = await query(
       `SELECT id FROM generations
-        WHERE status = 'RESERVED' AND created_at < now() - interval '6 minutes'
-          AND (poll_locked_until IS NULL OR poll_locked_until < now())
+        WHERE status = 'RESERVED' AND (poll_locked_until IS NULL OR poll_locked_until < now())
+          AND updated_at < now() - interval '6 minutes'
         LIMIT 20`,
     );
     for (const { id } of stale) await refund(id, 'SUBMIT_INTERRUPTED', 'Reservation was never submitted.');

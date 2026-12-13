@@ -118,6 +118,18 @@ export async function fetchImageBytes(image) {
   };
 }
 
+// The same stored image converted to JPEG by Cloudinary, for providers that reject WebP.
+// Uses a signed delivery URL, which works for private ("authenticated") assets.
+export async function fetchImageAsJpeg(image) {
+  assertCloudinaryConfigured();
+  const url = cloudinary.url(image.public_id, {
+    resource_type: 'image', type: 'authenticated', sign_url: true, format: 'jpg', secure: true,
+  });
+  const response = await fetch(url, { signal: AbortSignal.timeout(30000) });
+  if (!response.ok) throw new AppError(502, 'STORAGE_ERROR', 'Unable to convert image from storage.');
+  return Buffer.from(await response.arrayBuffer());
+}
+
 export async function deleteOwnedImage(auth, imageId) {
   const image = await findOwnedImage(auth, imageId);
   const { rows } = await query(
