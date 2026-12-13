@@ -40,82 +40,89 @@
     {
       "idx": 5,
       "version": "7",
+      "when": 1795500000000,
+      "tag": "0005_subcategories_and_template_images",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
       "when": 1796000000000,
       "tag": "0006_generation_admin_controls",
       "breakpoints": true
     },
     {
-      "idx": 6,
+      "idx": 7,
       "version": "7",
       "when": 1796420000000,
       "tag": "0007_home_banners",
       "breakpoints": true
     },
     {
-      "idx": 7,
+      "idx": 8,
       "version": "7",
       "when": 1796450000000,
       "tag": "0008_template_premium",
       "breakpoints": true
     },
     {
-      "idx": 8,
+      "idx": 9,
       "version": "7",
       "when": 1796460000000,
       "tag": "0009_generation_garment_type",
       "breakpoints": true
     },
     {
-      "idx": 9,
+      "idx": 10,
       "version": "7",
       "when": 1796470000000,
       "tag": "0010_generation_reports",
       "breakpoints": true
     },
     {
-      "idx": 10,
+      "idx": 11,
       "version": "7",
       "when": 1796480000000,
       "tag": "0011_play_purchases",
       "breakpoints": true
     },
     {
-      "idx": 11,
+      "idx": 12,
       "version": "7",
       "when": 1796490000000,
       "tag": "0012_pack_recommended",
       "breakpoints": true
     },
     {
-      "idx": 12,
+      "idx": 13,
       "version": "7",
       "when": 1797100000000,
       "tag": "0015_notifications",
       "breakpoints": true
     },
     {
-      "idx": 13,
+      "idx": 14,
       "version": "7",
       "when": 1797200000000,
       "tag": "0016_fcm_tokens_and_delivery",
       "breakpoints": true
     },
     {
-      "idx": 14,
+      "idx": 15,
       "version": "7",
       "when": 1797300000000,
       "tag": "0013_ad_reward_credit_source",
       "breakpoints": true
     },
     {
-      "idx": 15,
+      "idx": 16,
       "version": "7",
       "when": 1797300000001,
       "tag": "0014_guest_users_in_users_table",
       "breakpoints": true
     },
     {
-      "idx": 16,
+      "idx": 17,
       "version": "7",
       "when": 1797300000002,
       "tag": "0017_generation_provider_fallback",

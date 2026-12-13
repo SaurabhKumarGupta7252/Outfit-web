@@ -18,6 +18,8 @@ export const config = {
   nodeEnv,
   isProduction: nodeEnv === 'production',
   isTest: nodeEnv === 'test',
+  // Opt-in so a local server pointed at a shared database never applies unmerged migrations.
+  runMigrationsOnStart: process.env.RUN_MIGRATIONS_ON_START === 'true',
   port: int('PORT', 3000),
   appName: process.env.APP_NAME || 'AI Outfit Changer',
   corsOrigins: list('CORS_ORIGINS'),
