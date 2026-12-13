@@ -489,7 +489,8 @@ export async function adminRevoke(id, note) {
  */
 export async function syncVoidedPurchases() {
   const since = (await getSetting('play_voided_sync'))?.lastMillis;
-  const floor = Date.now() - 30 * 24 * 3600 * 1000; // Google keeps 30 days
+  // Google keeps 30 days and rejects a start even a second older, so stay a day inside it.
+  const floor = Date.now() - 29 * 24 * 3600 * 1000;
   const start = Math.max(Number(since) || floor, floor);
   const voided = await play.listVoidedPurchases(start);
   let revoked = 0;

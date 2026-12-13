@@ -645,6 +645,7 @@
   <symbol id="i-logout" viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 16.5 14.5 12 10 7.5M14.5 12H4"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></symbol>
   <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
@@ -4061,9 +4062,9 @@
     ['All', 'Sent', 'Draft'].forEach((label) => {
       const val = label === 'All' ? '' : label.toLowerCase();
       const btn = document.createElement('button');
-      btn.className = 'seg-btn' + (val === notifFilter ? ' active' : '');
+      btn.className = 'seg-btn' + (val === notifFilter ? ' on' : '');
       btn.textContent = label;
-      btn.onclick = () => { notifFilter = val; notifPage = 1; loadNotifications(1); seg.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('active', b === btn)); };
+      btn.onclick = () => { notifFilter = val; notifPage = 1; loadNotifications(1); seg.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('on', b === btn)); };
       seg.appendChild(btn);
     });
     loadNotifications(1);
@@ -4076,6 +4077,7 @@
       const res = await api('/admin/notifications' + qs);
       const list = res.data.notifications;
       const meta = res.meta;
+      notifRows = Object.fromEntries(list.map((n) => [n.id, n]));
       if (!list.length) {
         $('notifList').innerHTML = emptyState('bell', 'No notifications yet', 'Compose your first notification to reach your users.');
         $('notifPager').innerHTML = '';
@@ -4117,6 +4119,7 @@
               <td class="muted">${n.sentAt ? new Date(n.sentAt).toLocaleDateString() : '-'}</td>
               <td class="row-actions">
                 ${n.status === 'draft' ? `<button class="btn btn-primary btn-sm" onclick="sendNotification('${n.id}', this)">${ic('send')}Send</button>` : ''}
+                <button class="btn btn-secondary btn-sm" title="Duplicate" aria-label="Duplicate notification" onclick="duplicateNotification('${n.id}')">${ic('copy')}</button>
                 <button class="btn btn-secondary btn-sm btn-danger-text" onclick="deleteNotification('${n.id}', this)">${ic('trash')}</button>
               </td>
             </tr>
@@ -4145,6 +4148,25 @@
     });
   }
 
+  let notifRows = {};
+
+  function duplicateNotification(id) {
+    const n = notifRows[id];
+    if (!n) return;
+    openComposeNotification();
+    $('composeTitle').value = n.title || '';
+    $('composeBody').value = n.body || '';
+    $('composeImage').value = n.imageUrl || '';
+    $('composeDeepLink').value = n.deepLink || '';
+    if (n.targetType === 'user' && n.targetUserId) {
+      setComposeTarget('user', $('composeTarget').querySelectorAll('.seg-btn')[1]);
+      pickComposeUser(n.targetUserId, n.targetEmail || n.targetName || 'User #' + n.targetUserId);
+    }
+    const head = topOverlay()?.querySelector('.modal-head h2, .modal-head h3, .modal-title');
+    if (head) head.textContent = 'Duplicate notification';
+    $('composeTitle').focus();
+  }
+
   function openComposeNotification() {
     composeTargetType = 'broadcast';
     composeTargetUserId = null;
@@ -4154,7 +4176,7 @@
         <div>
           <label class="label">Target</label>
           <div class="seg" id="composeTarget" style="margin-top:6px">
-            <button class="seg-btn active" onclick="setComposeTarget('broadcast', this)">All users</button>
+            <button class="seg-btn on" onclick="setComposeTarget('broadcast', this)">All users</button>
             <button class="seg-btn" onclick="setComposeTarget('user', this)">Specific user</button>
           </div>
         </div>
@@ -4197,7 +4219,7 @@
 
   function setComposeTarget(type, btn) {
     composeTargetType = type;
-    btn.closest('.seg').querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('active', b === btn));
+    btn.closest('.seg').querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('on', b === btn));
     $('composeUserRow').hidden = type !== 'user';
     if (type === 'user') setTimeout(() => $('composeUserSearch')?.focus(), 30);
   }

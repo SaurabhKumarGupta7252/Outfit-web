@@ -32,12 +32,22 @@ export async function sendToTokens(tokens, { title, body, imageUrl, deepLink }) 
 
   for (let i = 0; i < tokens.length; i += CHUNK) {
     const chunk = tokens.slice(i, i + CHUNK);
+    // Data-only on Android so the app draws every notification itself (image, colour app icon,
+    // sound) whether it is open, in the background or closed. iOS still needs an alert payload.
     const message = {
-      notification: { title, body, ...(imageUrl ? { imageUrl } : {}) },
-      data: { ...(deepLink ? { deepLink } : {}) },
+      data: {
+        title,
+        body,
+        ...(imageUrl ? { imageUrl } : {}),
+        ...(deepLink ? { deepLink } : {}),
+      },
       tokens: chunk,
       android: { priority: 'high' },
-      apns: { headers: { 'apns-priority': '10' } },
+      apns: {
+        headers: { 'apns-priority': '10' },
+        payload: { aps: { alert: { title, body }, sound: 'default', 'mutable-content': 1 } },
+        ...(imageUrl ? { fcmOptions: { imageUrl } } : {}),
+      },
     };
 
     const batchRes = await messaging.sendEachForMulticast(message);
