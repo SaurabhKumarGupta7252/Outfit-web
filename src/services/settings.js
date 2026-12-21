@@ -1,3 +1,4 @@
+import { config } from '../config/env.js';
 import { query } from '../db/index.js';
 
 // Business settings live in app_settings so they can change without a deploy.
@@ -9,6 +10,9 @@ const defaults = {
   app_version: { minVersion: '1.0.0', latestVersion: '1.0.0' },
   maintenance: { enabled: false, message: 'We are upgrading. Back shortly.' },
   ad_reward: { credits: 2, cooldownSeconds: 60, maxPerDay: 10 },
+  // Ads stay off in production until the production AdMob setup is finished; the admin can
+  // switch them on from Settings without a deploy. Non-production keeps them on for testing.
+  ads: { enabled: !config.isProduction },
   // mode 'forced' uses only forcedProvider; mode 'priority' tries providers in order and
   // falls back to the next one when a provider fails.
   generation_provider: { mode: 'priority', forcedProvider: 'magic_hour', priority: ['magic_hour', 'youcam'] },

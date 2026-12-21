@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { config } from '../../config/env.js';
 import { query, withTransaction } from '../../db/index.js';
 import { requireAdmin } from '../../middleware/require-auth.js';
 import { validate } from '../../middleware/validate.js';
@@ -620,6 +621,7 @@ const EDITABLE_SETTINGS = {
     enabled: z.boolean(),
     message: z.string().max(200).optional(),
   }),
+  ads: z.object({ enabled: z.boolean() }),
   generation_provider: z.object({
     mode: z.enum(['priority', 'forced']),
     forcedProvider: z.enum(providerIds),
@@ -635,6 +637,7 @@ adminRouter.get('/settings', async (_req, res) => {
     free_credits: { amount: 25 }, generation_cost: { credits: 2 }, free_grant_limits: { maxGrantsPerIpPerDay: 3 },
     app_version: { minVersion: '1.0.0', latestVersion: '1.0.0' },
     maintenance: { enabled: false, message: 'We are upgrading. Back shortly.' },
+    ads: { enabled: !config.isProduction },
     generation_provider: { mode: 'priority', forcedProvider: 'magic_hour', priority: ['magic_hour', 'youcam'] },
   };
   const merged = Object.fromEntries(
