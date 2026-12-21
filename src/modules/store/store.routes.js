@@ -47,7 +47,13 @@ storeRouter.get('/purchases', requireAuth, validate({ query: z.object(pagination
 });
 
 storeRouter.get('/config', async (_req, res) => {
-  const [{ credits }, { amount }] = await Promise.all([getSetting('generation_cost'), getSetting('free_credits')]);
+  const [{ credits }, { amount }, ads, adReward] = await Promise.all([
+    getSetting('generation_cost'),
+    getSetting('free_credits'),
+    getSetting('ads'),
+    getSetting('ad_reward'),
+  ]);
+  const adsEnabled = ads.enabled === true;
   ok(res, {
     provider: 'google_play',
     packageName: config.googlePlay.packageName,
@@ -55,6 +61,10 @@ storeRouter.get('/config', async (_req, res) => {
     guestPurchasesAllowed: true,
     generationCostCredits: credits,
     freeCreditsAmount: amount,
+    // The app must not load any ad (banner, interstitial or rewarded) when this is false.
+    // It is false on production until the production AdMob setup is finished.
+    adsEnabled,
+    rewardedAdCredits: adsEnabled ? adReward.credits : 0,
   });
 });
 

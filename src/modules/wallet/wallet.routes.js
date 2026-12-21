@@ -5,6 +5,7 @@ import { requireAuth } from '../../middleware/require-auth.js';
 import { validate } from '../../middleware/validate.js';
 import { evaluateFreeCreditEligibility } from '../../services/device-eligibility.js';
 import { getSetting } from '../../services/settings.js';
+import { forbidden } from '../../utils/errors.js';
 import { offsetOf, pageMeta, paginationQuery } from '../../utils/pagination.js';
 import { ok } from '../../utils/respond.js';
 import { getUsage, getWalletForPrincipal, presentTransaction, presentWallet } from './wallet.service.js';
@@ -80,6 +81,11 @@ walletRouter.post('/claim-free', async (req, res) => {
 // Grant credits after watching a rewarded ad.
 // Rate-limited per wallet: one reward per cooldown window, capped per day.
 walletRouter.post('/ad-reward', async (req, res) => {
+  // Ads are off on production until the production AdMob setup is finished, so older app
+  // builds cannot keep claiming rewards while the flag is off.
+  const ads = await getSetting('ads');
+  if (ads.enabled !== true) throw forbidden('Rewarded ads are not available right now.', 'ADS_DISABLED');
+
   const settings = await getSetting('ad_reward');
   const { credits, cooldownSeconds, maxPerDay } = settings;
 

@@ -29,7 +29,7 @@ export const config = {
     : process.env.DATABASE_URL,
   auth: {
     accessTokenTtlSeconds: int('ACCESS_TOKEN_TTL_SECONDS', 900),
-    refreshTokenTtlDays: int('REFRESH_TOKEN_TTL_DAYS', 60),
+    refreshTokenTtlDays: int('REFRESH_TOKEN_TTL_DAYS', 365),
     passwordResetTtlMinutes: 30,
     googleClientIds: list('GOOGLE_OAUTH_CLIENT_IDS'),
   },

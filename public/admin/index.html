@@ -877,25 +877,30 @@
     } catch { return 0; }
   }
 
-  async function refreshAccessToken() {
-    if (!REFRESH_TOKEN) return false;
-    try {
-      const res = await fetch(API + '/auth/refresh', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refreshToken: REFRESH_TOKEN }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.data?.accessToken) return false;
-      TOKEN = data.data.accessToken;
-      TOKEN_EXP = parseTokenExp(TOKEN);
-      localStorage.setItem('admin_token', TOKEN);
-      if (data.data.refreshToken) {
-        REFRESH_TOKEN = data.data.refreshToken;
-        localStorage.setItem('admin_refresh', REFRESH_TOKEN);
-      }
-      return true;
-    } catch { return false; }
+  let refreshPromise = null;
+  function refreshAccessToken() {
+    if (refreshPromise) return refreshPromise;
+    refreshPromise = (async () => {
+      if (!REFRESH_TOKEN) return false;
+      try {
+        const res = await fetch(API + '/auth/refresh', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refreshToken: REFRESH_TOKEN }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.data?.accessToken) return false;
+        TOKEN = data.data.accessToken;
+        TOKEN_EXP = parseTokenExp(TOKEN);
+        localStorage.setItem('admin_token', TOKEN);
+        if (data.data.refreshToken) {
+          REFRESH_TOKEN = data.data.refreshToken;
+          localStorage.setItem('admin_refresh', REFRESH_TOKEN);
+        }
+        return true;
+      } catch { return false; }
+    })().finally(() => { refreshPromise = null; });
+    return refreshPromise;
   }
 
   async function ensureToken() {
@@ -2543,6 +2548,18 @@
 
       <section class="card setting" style="grid-template-columns:1fr">
         <div style="display:flex;gap:14px;align-items:flex-start">
+          <span class="well" style="width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--gold-soft);color:var(--gold-ink);flex:none">${ic('coins')}</span>
+          <div><h3>Ads</h3><p>When off, the app loads no banner, interstitial or rewarded ads and <em>/wallet/ad-reward</em> is refused. Keep this off on production until the production AdMob setup is live.</p></div>
+        </div>
+        <form class="ctl" onsubmit="event.preventDefault(); saveAdsSettings(event.submitter)" style="flex-wrap:wrap;gap:10px">
+          <label class="toggle" style="flex:none"><input type="checkbox" id="setAdsEnabled" ${settingsCache.ads?.enabled ? 'checked' : ''}><span class="track"></span></label>
+          <span class="muted" style="flex:1;min-width:140px;font-size:.88rem">Show ads in the app</span>
+          <button type="submit" class="btn btn-primary btn-sm">Save</button>
+        </form>
+      </section>
+
+      <section class="card setting" style="grid-template-columns:1fr">
+        <div style="display:flex;gap:14px;align-items:flex-start">
           <span class="well" style="width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--danger-bg);color:var(--danger);flex:none">${ic('alert')}</span>
           <div><h3>Maintenance mode</h3><p>When enabled, all API requests return 503. The admin panel stays accessible.</p></div>
         </div>
@@ -2797,6 +2814,11 @@
     const re = /^\d+\.\d+\.\d+$/;
     if (!re.test(min) || !re.test(latest)) { toast('Enter valid versions like 1.2.3', 'error'); return; }
     await busy(btn, () => saveSetting('app_version', { minVersion: min, latestVersion: latest }));
+  }
+
+  async function saveAdsSettings(btn) {
+    const enabled = $('setAdsEnabled').checked;
+    await busy(btn, () => saveSetting('ads', { enabled }));
   }
 
   async function saveMaintenanceSettings(btn) {
