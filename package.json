@@ -11,6 +11,7 @@
     "make-admin": "node scripts/make-admin.js",
     "create-user": "node scripts/create-user.js",
     "grant-credits": "node scripts/grant-credits.js",
+    "check:template-readiness": "node scripts/check-template-readiness.js",
     "test": "node --test tests/"
   },
   "dependencies": {
