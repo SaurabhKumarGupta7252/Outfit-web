@@ -206,7 +206,8 @@ function slugify(str) {
 export async function getCategoryTree() {
   const { rows } = await query(
     `SELECT c.*,
-       (SELECT count(*)::int FROM templates t WHERE t.category_id = c.id AND t.is_active) AS template_count
+       (SELECT count(*)::int FROM templates t WHERE t.category_id = c.id AND t.is_active) AS template_count,
+       (SELECT count(*)::int FROM templates t WHERE t.category_id = c.id) AS template_total_count
      FROM categories c WHERE c.is_active ORDER BY c.display_order, c.name`,
   );
 
@@ -216,9 +217,11 @@ export async function getCategoryTree() {
   return parents.map((p) => {
     const kids = children.filter((c) => c.parent_id === p.id);
     const childTotal = kids.reduce((sum, c) => sum + (c.template_count || 0), 0);
+    const childGrandTotal = kids.reduce((sum, c) => sum + (c.template_total_count || 0), 0);
     return {
       ...p,
       template_count: (p.template_count || 0) + childTotal,
+      template_total_count: (p.template_total_count || 0) + childGrandTotal,
       children: kids,
     };
   });

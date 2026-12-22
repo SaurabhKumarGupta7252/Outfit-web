@@ -1321,7 +1321,7 @@
           <div class="tree-row ${activeTreeId === p.id ? 'active' : ''}" id="cat-${esc(p.id)}">
             <button class="tree-caret" aria-label="Expand ${esc(p.name)}" aria-expanded="${open ? 'true' : 'false'}" onclick="toggleGroup(${js(p.id)})">${ic('chev')}</button>
             <button class="tree-label parent ${p.is_active === false ? 'tree-inactive' : ''}" onclick="openGroup(${js(p.id)}); openCat(${js(p.id)})">
-              <span class="t">${esc(p.name)}</span><span class="tree-count">${fmt(p.template_count || 0)}</span>
+              <span class="t">${esc(p.name)}</span><span class="tree-count" title="Visible / total templates">${fmt(p.template_count || 0)}/${fmt(p.template_total_count ?? p.template_count ?? 0)}</span>
             </button>
             <span class="tree-actions">
               <button title="Add subcategory" aria-label="Add subcategory to ${esc(p.name)}" onclick="openSubcategoryModal(${js(p.id)}, ${js(p.name)})">${ic('plus')}</button>
@@ -1332,7 +1332,7 @@
             ${kids.length ? kids.map((c) => `
               <div class="tree-row ${activeTreeId === c.id ? 'active' : ''}" id="cat-${esc(c.id)}">
                 <button class="tree-label ${c.is_active === false ? 'tree-inactive' : ''}" onclick="openCat(${js(c.id)})">
-                  <span class="t">${esc(c.name)}</span><span class="tree-count">${fmt(c.template_count || 0)}</span>
+                  <span class="t">${esc(c.name)}</span><span class="tree-count" title="Visible / total templates">${fmt(c.template_count || 0)}/${fmt(c.template_total_count ?? c.template_count ?? 0)}</span>
                 </button>
                 <span class="tree-actions">
                   <button title="Edit" aria-label="Edit ${esc(c.name)}" onclick="openEditCategoryModal(${js(c.id)})">${ic('edit')}</button>
@@ -2279,6 +2279,7 @@
   // ─── Categories Management ───────────────────────────────────────────────────
   let catFilter = 'all'; // 'all' | 'active' | 'inactive'
   let manageCache = [];
+  const collapsedManageCategories = new Set();
 
   async function showCategoriesManage() {
     setActiveNav('navCategoriesManage');
@@ -2308,6 +2309,21 @@
       ? [category]
       : [category, ...manageCache.filter((item) => item.parent_id === category.id)];
     return related.reduce((sum, item) => sum + (Number(item.template_count) || 0) + (Number(item.hidden_template_count) || 0), 0);
+  }
+
+  function categoryVisibleTotal(category) {
+    const related = category._isParent
+      ? [category, ...manageCache.filter((item) => item.parent_id === category.id)]
+      : [category];
+    const visible = related.reduce((sum, item) => sum + (Number(item.template_count) || 0), 0);
+    const hidden = related.reduce((sum, item) => sum + (Number(item.hidden_template_count) || 0), 0);
+    return { visible, total: visible + hidden, hidden };
+  }
+
+  function toggleManageCategory(id) {
+    if (collapsedManageCategories.has(id)) collapsedManageCategories.delete(id);
+    else collapsedManageCategories.add(id);
+    renderCategoriesManage();
   }
 
   async function loadCategoriesManage() {
@@ -2353,8 +2369,9 @@
     // Flatten into display order: parent row then its children
     const rows = [];
     parents.forEach((p) => {
+      const collapsed = collapsedManageCategories.has(p.id);
       rows.push({ ...p, _isParent: true });
-      (childrenMap[p.id] || []).forEach((c) => rows.push({ ...c, _isParent: false }));
+      (childrenMap[p.id] || []).forEach((c) => rows.push({ ...c, _isParent: false, _collapsed: collapsed }));
     });
     // Orphaned children (parent filtered out)
     cats.filter((c) => c.parent_id && !parents.find((p) => p.id === c.parent_id))
@@ -2366,17 +2383,17 @@
           <thead><tr>
             <th>Name</th>
             <th class="hide-sm">Slug</th>
-            <th class="right">Visible / hidden templates</th>
+            <th class="right">Visible / total templates</th>
             <th class="right hide-sm">Order</th>
             <th>Visible</th>
             <th class="right">Actions</th>
           </tr></thead>
           <tbody>
             ${rows.map((c) => `
-              <tr class="${c._isParent ? 'row-parent' : 'row-sub'}">
-                <td><div class="name">${esc(c.name)}</div></td>
+              <tr class="${c._isParent ? 'row-parent' : 'row-sub'}" style="${c._collapsed ? 'display:none' : ''}">
+                <td><div class="name" style="display:flex;align-items:center;gap:6px">${c._isParent && childrenMap[c.id]?.length ? `<button class="btn btn-ghost btn-icon" style="--h:24px;transform:rotate(${collapsedManageCategories.has(c.id) ? '-90deg' : '0deg'})" aria-label="${collapsedManageCategories.has(c.id) ? 'Expand' : 'Collapse'} subcategories under ${esc(c.name)}" aria-expanded="${!collapsedManageCategories.has(c.id)}" onclick="toggleManageCategory(${js(c.id)})">${ic('chev')}</button>` : ''}<span>${esc(c.name)}</span></div></td>
                 <td class="hide-sm"><span class="mono muted">${esc(c.slug)}</span></td>
-                <td class="right num"><strong>${fmt(c.template_count)}</strong>${c.hidden_template_count ? ` <span class="muted" title="Hidden templates are soft-deleted and won’t appear when you open this category">+ ${fmt(c.hidden_template_count)} hidden</span>` : ''}</td>
+                ${(() => { const count = categoryVisibleTotal(c); return `<td class="right num" title="${fmt(count.visible)} visible, ${fmt(count.hidden)} hidden"><strong>${fmt(count.visible)} / ${fmt(count.total)}</strong></td>`; })()}
                 <td class="right num muted hide-sm">${esc(c.display_order)}</td>
                 <td>
                   <label class="toggle" title="${c.is_active ? 'Visible in the app — click to hide' : 'Hidden — click to show'}">
