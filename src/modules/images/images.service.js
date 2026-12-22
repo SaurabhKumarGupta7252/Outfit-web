@@ -41,7 +41,12 @@ export async function storeBuffer(buffer, kind) {
 }
 
 export async function destroyStored(publicId) {
-  await cloudinary.uploader.destroy(publicId, { resource_type: 'image', type: 'authenticated', invalidate: true }).catch(() => {});
+  try {
+    const result = await cloudinary.uploader.destroy(publicId, { resource_type: 'image', type: 'authenticated', invalidate: true });
+    return result.result === 'ok' || result.result === 'not found';
+  } catch {
+    return false;
+  }
 }
 
 // owner = { userId, guestSessionId, installationId }

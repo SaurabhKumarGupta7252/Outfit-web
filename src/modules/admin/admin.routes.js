@@ -4,7 +4,7 @@ import { config } from '../../config/env.js';
 import { query, withTransaction } from '../../db/index.js';
 import { requireAdmin } from '../../middleware/require-auth.js';
 import { validate } from '../../middleware/validate.js';
-import { badRequest, conflict, notFound } from '../../utils/errors.js';
+import { AppError, badRequest, conflict, notFound } from '../../utils/errors.js';
 import { offsetOf, pageMeta, paginationQuery } from '../../utils/pagination.js';
 import { ok } from '../../utils/respond.js';
 import { presentCategory } from '../categories/categories.routes.js';
@@ -16,7 +16,7 @@ import { adminBannersRouter } from '../banners/banners.routes.js';
 import * as purchases from '../purchases/purchases.service.js';
 import { adminReportsRouter } from '../reports/reports.routes.js';
 import { bulkUploadTemplates, getCategoryTree, getTemplatesForCategory, uploadTemplatesToCategory } from './admin.service.js';
-import { fetchImageBytes, storeBuffer } from '../images/images.service.js';
+import { destroyStored, fetchImageBytes, storeBuffer } from '../images/images.service.js';
 import { hashPassword } from '../../security/password.js';
 import { getSetting } from '../../services/settings.js';
 import { isConfigured, providerIds, providerLabels, routingOrder } from '../../services/generation-providers.js';
@@ -142,6 +142,21 @@ adminRouter.use('/reports', adminReportsRouter);
 // ─── Categories ──────────────────────────────────────────────────────────────
 
 adminRouter.post('/categories', validate({ body: z.object(categoryFields).strict() }), async (req, res) => {
+  const { rows: [existing] } = await query(
+    `SELECT c.name, c.slug, c.is_active, p.name AS parent_name
+       FROM categories c LEFT JOIN categories p ON p.id = c.parent_id
+      WHERE c.slug = $1`,
+    [req.valid.body.slug],
+  );
+  if (existing) {
+    const path = existing.parent_name ? `${existing.parent_name} / ${existing.name}` : existing.name;
+    const visibility = existing.is_active ? 'visible' : 'hidden';
+    const filter = existing.is_active ? 'All' : 'Hidden';
+    throw conflict(
+      `Slug "${existing.slug}" belongs to ${visibility} category "${path}". Find it in Categories → ${filter}; hidden categories can be permanently deleted there.`,
+      'CATEGORY_SLUG_EXISTS',
+    );
+  }
   const { cols, values } = assignments(req.valid.body);
   const { rows } = await run(
     `INSERT INTO categories (${cols.join(', ')}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING *`,
@@ -189,12 +204,40 @@ adminRouter.delete('/categories/:id/purge', validate({ params: idParams }), asyn
       allIds,
     );
 
+    const { rows: [usage] } = await client.query(
+      `SELECT count(*)::int AS generations FROM generations g
+        JOIN templates t ON t.id = g.template_id WHERE t.category_id IN (${placeholders})`,
+      allIds,
+    );
+    if (usage.generations > 0) {
+      throw conflict(
+        `Cannot permanently delete this category because its templates are used by ${usage.generations} past or current generation(s). Hide the category to preserve generation history.`,
+        'CATEGORY_IN_USE',
+      );
+    }
+
+    const { rows: storedImages } = await client.query(
+      `SELECT DISTINCT ti.public_id FROM template_images ti
+        LEFT JOIN templates t ON t.id = ti.template_id
+       WHERE ti.category_id IN (${placeholders}) OR t.category_id IN (${placeholders})`,
+      allIds,
+    );
+
+    const cleaned = await Promise.all(storedImages.map((image) => destroyStored(image.public_id)));
+    if (cleaned.some((success) => !success)) {
+      throw new AppError(503, 'STORAGE_DELETE_FAILED', 'Could not remove all stored template images. No category records were deleted; please retry.');
+    }
+
     // Delete templates first (RESTRICT constraint); template_images cascade from templates
     await client.query(`DELETE FROM templates WHERE category_id IN (${placeholders})`, allIds);
     // Delete children, then parent (parent_id SET NULL but children already gone)
     await client.query(`DELETE FROM categories WHERE id IN (${placeholders})`, allIds);
 
-    return { categoriesDeleted: allIds.length, templatesDeleted: counts.templates };
+    return {
+      categoriesDeleted: allIds.length,
+      templatesDeleted: counts.templates,
+      storedImagesDeleted: storedImages.length,
+    };
   });
 
   ok(res, { purged: true, ...result });
@@ -284,6 +327,35 @@ adminRouter.delete('/templates/:id', validate({ params: idParams }), async (req,
   ok(res, { deleted: true });
 });
 
+// Permanently delete templates only when generation history does not reference them.
+adminRouter.delete('/templates/:id/purge', validate({ params: idParams }), async (req, res) => {
+  const result = await withTransaction(async (client) => {
+    const { rows: [template] } = await client.query('SELECT id, name FROM templates WHERE id = $1 FOR UPDATE', [req.valid.params.id]);
+    if (!template) throw notFound('Template not found.');
+    const { rows: [usage] } = await client.query(
+      'SELECT count(*)::int AS generations FROM generations WHERE template_id = $1',
+      [template.id],
+    );
+    if (usage.generations > 0) {
+      throw conflict(
+        `Cannot permanently delete "${template.name}" because it is used by ${usage.generations} past or current generation(s). Hide it to preserve generation history.`,
+        'TEMPLATE_IN_USE',
+      );
+    }
+    const { rows: storedImages } = await client.query(
+      'SELECT public_id FROM template_images WHERE template_id = $1',
+      [template.id],
+    );
+    const cleaned = await Promise.all(storedImages.map((image) => destroyStored(image.public_id)));
+    if (cleaned.some((success) => !success)) {
+      throw new AppError(503, 'STORAGE_DELETE_FAILED', 'Could not remove all stored template images. The template record was kept; please retry.');
+    }
+    await client.query('DELETE FROM templates WHERE id = $1', [template.id]);
+    return { purged: true, storedImagesDeleted: storedImages.length };
+  });
+  ok(res, result);
+});
+
 // ─── Bulk Upload ─────────────────────────────────────────────────────────────
 
 adminRouter.post('/templates/bulk-upload', parseBulkUpload, async (req, res) => {
@@ -315,7 +387,8 @@ adminRouter.get('/categories-all', async (_req, res) => {
   const { rows } = await query(
     `SELECT c.*,
        p.name AS parent_name,
-       (SELECT count(*)::int FROM templates t WHERE t.category_id = c.id) AS template_count
+       (SELECT count(*)::int FROM templates t WHERE t.category_id = c.id AND t.is_active) AS template_count,
+       (SELECT count(*)::int FROM templates t WHERE t.category_id = c.id AND NOT t.is_active) AS hidden_template_count
      FROM categories c
      LEFT JOIN categories p ON p.id = c.parent_id
      ORDER BY COALESCE(p.name, c.name), c.parent_id NULLS FIRST, c.display_order, c.name`,
@@ -325,9 +398,12 @@ adminRouter.get('/categories-all', async (_req, res) => {
 
 // ─── Category templates (for admin panel) ─────────────────────────────────────
 
-adminRouter.get('/categories/:id/templates', validate({ params: idParams, query: z.object(paginationQuery) }), async (req, res) => {
-  const { page, limit } = req.valid.query;
-  const result = await getTemplatesForCategory(req.valid.params.id, limit, offsetOf({ page, limit }));
+adminRouter.get('/categories/:id/templates', validate({
+  params: idParams,
+  query: z.object({ ...paginationQuery, visibility: z.enum(['visible', 'hidden', 'all']).default('visible') }),
+}), async (req, res) => {
+  const { page, limit, visibility } = req.valid.query;
+  const result = await getTemplatesForCategory(req.valid.params.id, limit, offsetOf({ page, limit }), visibility);
   ok(res, result, { meta: pageMeta({ page, limit }, result.total) });
 });
 

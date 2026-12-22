@@ -206,7 +206,8 @@ function slugify(str) {
 export async function getCategoryTree() {
   const { rows } = await query(
     `SELECT c.*,
-       (SELECT count(*)::int FROM templates t WHERE t.category_id = c.id AND t.is_active) AS template_count
+       (SELECT count(*)::int FROM templates t WHERE t.category_id = c.id AND t.is_active) AS template_count,
+       (SELECT count(*)::int FROM templates t WHERE t.category_id = c.id) AS template_total_count
      FROM categories c WHERE c.is_active ORDER BY c.display_order, c.name`,
   );
 
@@ -216,9 +217,11 @@ export async function getCategoryTree() {
   return parents.map((p) => {
     const kids = children.filter((c) => c.parent_id === p.id);
     const childTotal = kids.reduce((sum, c) => sum + (c.template_count || 0), 0);
+    const childGrandTotal = kids.reduce((sum, c) => sum + (c.template_total_count || 0), 0);
     return {
       ...p,
       template_count: (p.template_count || 0) + childTotal,
+      template_total_count: (p.template_total_count || 0) + childGrandTotal,
       children: kids,
     };
   });
@@ -227,20 +230,22 @@ export async function getCategoryTree() {
 /**
  * Returns templates for a given category with their images (paginated).
  */
-export async function getTemplatesForCategory(categoryId, limit = 20, offset = 0) {
+export async function getTemplatesForCategory(categoryId, limit = 20, offset = 0, visibility = 'visible') {
+  const active = visibility === 'all' ? null : visibility === 'visible';
   const [list, count] = await Promise.all([
     query(
       `SELECT t.*, c.name AS category_name,
          (SELECT json_agg(json_build_object('id', ti.id, 'format', ti.format, 'kind', ti.kind))
           FROM template_images ti WHERE ti.template_id = t.id) AS images
        FROM templates t JOIN categories c ON c.id = t.category_id
-       WHERE t.category_id = $1 AND t.is_active
-       ORDER BY t.display_order, t.created_at DESC LIMIT $2 OFFSET $3`,
-      [categoryId, limit, offset],
+       WHERE t.category_id = $1 AND ($2::boolean IS NULL OR t.is_active = $2)
+       ORDER BY t.display_order, t.created_at DESC LIMIT $3 OFFSET $4`,
+      [categoryId, active, limit, offset],
     ),
     query(
-      `SELECT count(*)::int AS total FROM templates WHERE category_id = $1 AND is_active`,
-      [categoryId],
+      `SELECT count(*)::int AS total FROM templates
+        WHERE category_id = $1 AND ($2::boolean IS NULL OR is_active = $2)`,
+      [categoryId, active],
     ),
   ]);
   return { templates: list.rows, total: count.rows[0].total };

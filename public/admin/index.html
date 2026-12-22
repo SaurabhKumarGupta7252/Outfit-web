@@ -1322,7 +1322,7 @@
           <div class="tree-row ${activeTreeId === p.id ? 'active' : ''}" id="cat-${esc(p.id)}">
             <button class="tree-caret" aria-label="Expand ${esc(p.name)}" aria-expanded="${open ? 'true' : 'false'}" onclick="toggleGroup(${js(p.id)})">${ic('chev')}</button>
             <button class="tree-label parent ${p.is_active === false ? 'tree-inactive' : ''}" onclick="openGroup(${js(p.id)}); openCat(${js(p.id)})">
-              <span class="t">${esc(p.name)}</span><span class="tree-count">${fmt(p.template_count || 0)}</span>
+              <span class="t">${esc(p.name)}</span><span class="tree-count" title="Visible / total templates">${fmt(p.template_count || 0)}/${fmt(p.template_total_count ?? p.template_count ?? 0)}</span>
             </button>
             <span class="tree-actions">
               <button title="Add subcategory" aria-label="Add subcategory to ${esc(p.name)}" onclick="openSubcategoryModal(${js(p.id)}, ${js(p.name)})">${ic('plus')}</button>
@@ -1333,7 +1333,7 @@
             ${kids.length ? kids.map((c) => `
               <div class="tree-row ${activeTreeId === c.id ? 'active' : ''}" id="cat-${esc(c.id)}">
                 <button class="tree-label ${c.is_active === false ? 'tree-inactive' : ''}" onclick="openCat(${js(c.id)})">
-                  <span class="t">${esc(c.name)}</span><span class="tree-count">${fmt(c.template_count || 0)}</span>
+                  <span class="t">${esc(c.name)}</span><span class="tree-count" title="Visible / total templates">${fmt(c.template_count || 0)}/${fmt(c.template_total_count ?? c.template_count ?? 0)}</span>
                 </button>
                 <span class="tree-actions">
                   <button title="Edit" aria-label="Edit ${esc(c.name)}" onclick="openEditCategoryModal(${js(c.id)})">${ic('edit')}</button>
@@ -1529,6 +1529,7 @@
   let currentCatId = null;
   let currentCatName = '';
   let currentPage = 1;
+  let categoryTemplateVisibility = 'visible';
   const PAGE_SIZE = 20;
 
   function uploadProgressHtml() {
@@ -1606,22 +1607,31 @@
           <input type="file" id="catFileInput" multiple accept="image/jpeg,image/png,image/webp" hidden onchange="handleCatUpload(this)">`,
       })}
       ${uploadProgressHtml()}
+      <div class="toolbar" style="margin:14px 0">
+        <div class="seg" role="tablist" aria-label="Template visibility">
+          ${['visible', 'hidden', 'all'].map((f) => `<button role="tab" aria-selected="${categoryTemplateVisibility === f}" class="${categoryTemplateVisibility === f ? 'on' : ''}" onclick="setCategoryTemplateVisibility('${f}')">${f === 'visible' ? 'Visible' : f === 'hidden' ? 'Hidden' : 'All'}</button>`).join('')}
+        </div>
+      </div>
       <div class="tgrid" id="templateGrid">${'<div class="tcard"><div class="thumb"></div><div class="body"><div class="skel" style="height:12px;width:70%;margin-bottom:8px"></div><div class="skel" style="height:10px;width:40%"></div></div><div class="foot"></div></div>'.repeat(8)}</div>
       <div id="pagination"></div>
     `);
 
     try {
-      const res = await api('/admin/categories/' + id + '/templates?limit=' + PAGE_SIZE + '&page=' + currentPage);
+      const res = await api('/admin/categories/' + id + '/templates?limit=' + PAGE_SIZE + '&page=' + currentPage + '&visibility=' + categoryTemplateVisibility);
       if (currentCatId !== id || !$('templateGrid')) return;
       const templates = res.data.templates;
       const total = res.meta?.total ?? templates.length;
-      const totalPages = Math.ceil(total / PAGE_SIZE);
-      $('catSub').textContent = total ? `${plural(total, 'template')} · JPEG, PNG and WebP images become try-on looks` : 'No templates yet';
+      const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+      if (currentPage > totalPages) {
+        showCategory(id, name, totalPages);
+        return;
+      }
+      $('catSub').textContent = total ? `${plural(total, categoryTemplateVisibility === 'hidden' ? 'hidden template' : 'template')}${categoryTemplateVisibility === 'hidden' ? ' · hidden templates are not shown in the app' : ''}` : `No ${categoryTemplateVisibility === 'hidden' ? 'hidden ' : ''}templates`;
 
       const grid = $('templateGrid');
       if (!templates.length) {
-        grid.outerHTML = `<div class="card">${emptyState('image', 'This rail is empty', 'Upload garment images and each one becomes a template users can try on.',
-          `<button class="btn btn-primary" onclick="$('catFileInput').click()">${ic('upload')}Upload images</button>`)}</div>`;
+        grid.outerHTML = `<div class="card">${emptyState('image', categoryTemplateVisibility === 'hidden' ? 'No hidden templates' : 'This rail is empty', categoryTemplateVisibility === 'hidden' ? 'There are no hidden templates in this category.' : 'Upload garment images and each one becomes a template users can try on.',
+          categoryTemplateVisibility === 'hidden' ? '' : `<button class="btn btn-primary" onclick="$('catFileInput').click()">${ic('upload')}Upload images</button>`)}</div>`;
       } else {
         grid.innerHTML = templates.map((t) => `
           <article class="tcard ${t.is_active ? '' : 'off'} ${t.is_premium ? 'is-premium' : ''}" data-tid="${esc(t.id)}" data-premium="${t.is_premium ? 'true' : 'false'}">
@@ -1635,9 +1645,9 @@
               <div class="meta">${esc((t.garment_type || 'entire_outfit').replace(/_/g, ' '))}</div>
             </div>
             <div class="foot">
-              <button class="btn btn-secondary btn-xs" onclick="toggleTemplate(${js(t.id)}, ${!t.is_active}, this)">${ic(t.is_active ? 'eye-off' : 'eye')}${t.is_active ? 'Hide' : 'Show'}</button>
+              <button class="btn btn-secondary btn-xs" onclick="toggleTemplate(${js(t.id)}, ${!t.is_active}, this)">${ic(t.is_active ? 'eye-off' : 'eye')}${t.is_active ? 'Hide' : 'Restore'}</button>
               <button class="btn btn-icon btn-xs btn-premium" title="${t.is_premium ? 'Premium — click to remove' : 'Mark as Premium'}" aria-pressed="${t.is_premium ? 'true' : 'false'}" aria-label="Premium: ${esc(t.name)}" onclick="toggleTemplatePremium(${js(t.id)}, this)">${ic('crown')}</button>
-              <button class="btn btn-danger-soft btn-icon" title="Remove template" aria-label="Remove ${esc(t.name)}" onclick="deleteTemplate(${js(t.id)}, ${js(t.name)})">${ic('trash')}</button>
+              ${t.is_active ? '' : `<button class="btn btn-danger-soft btn-icon" title="Delete permanently" aria-label="Delete ${esc(t.name)} permanently" onclick="purgeTemplate(${js(t.id)}, ${js(t.name)})">${ic('trash')}</button>`}
             </div>
           </article>
         `).join('');
@@ -1657,6 +1667,10 @@
     }
   }
   function gotoCatPage(p) { showCategory(currentCatId, currentCatName, p); }
+  function setCategoryTemplateVisibility(visibility) {
+    categoryTemplateVisibility = visibility;
+    showCategory(currentCatId, currentCatName, 1);
+  }
 
   // ─── Upload progress helpers ────────────────────────────────────────────────
   function progressStart(text) {
@@ -1838,16 +1852,16 @@
     });
   }
 
-  async function deleteTemplate(id, name) {
+  async function purgeTemplate(id, name) {
     const ok = await confirmDialog({
-      title: 'Remove this template?',
-      message: `<strong>${esc(name || 'This template')}</strong> will be deactivated and disappear from the app. Past generations are kept.`,
-      confirmLabel: 'Remove template', tone: 'danger', icon: 'trash',
+      title: 'Delete permanently?',
+      message: `<strong>${esc(name || 'This hidden template')}</strong> and its stored template images will be deleted permanently. Generation history is preserved; if it references this template, the server will block the deletion.`,
+      confirmLabel: 'Delete permanently', tone: 'danger', icon: 'trash',
     });
     if (!ok) return;
     try {
-      await api('/admin/templates/' + id, { method: 'DELETE' });
-      toast('Template removed');
+      await api('/admin/templates/' + id + '/purge', { method: 'DELETE' });
+      toast('Template deleted permanently');
       loadCategories();
       if (currentCatId) showCategory(currentCatId, currentCatName, currentPage);
     } catch (err) { toast(err.message, 'error'); }
@@ -2266,6 +2280,7 @@
   // ─── Categories Management ───────────────────────────────────────────────────
   let catFilter = 'all'; // 'all' | 'active' | 'inactive'
   let manageCache = [];
+  const collapsedManageCategories = new Set();
 
   async function showCategoriesManage() {
     setActiveNav('navCategoriesManage');
@@ -2289,6 +2304,28 @@
   }
 
   function setCatFilter(f) { catFilter = f; renderCategoriesManage(); }
+
+  function categoryPurgeTemplateCount(category) {
+    const related = category.parent_id
+      ? [category]
+      : [category, ...manageCache.filter((item) => item.parent_id === category.id)];
+    return related.reduce((sum, item) => sum + (Number(item.template_count) || 0) + (Number(item.hidden_template_count) || 0), 0);
+  }
+
+  function categoryVisibleTotal(category) {
+    const related = category._isParent
+      ? [category, ...manageCache.filter((item) => item.parent_id === category.id)]
+      : [category];
+    const visible = related.reduce((sum, item) => sum + (Number(item.template_count) || 0), 0);
+    const hidden = related.reduce((sum, item) => sum + (Number(item.hidden_template_count) || 0), 0);
+    return { visible, total: visible + hidden, hidden };
+  }
+
+  function toggleManageCategory(id) {
+    if (collapsedManageCategories.has(id)) collapsedManageCategories.delete(id);
+    else collapsedManageCategories.add(id);
+    renderCategoriesManage();
+  }
 
   async function loadCategoriesManage() {
     const wrap = $('catManageWrap');
@@ -2333,8 +2370,9 @@
     // Flatten into display order: parent row then its children
     const rows = [];
     parents.forEach((p) => {
+      const collapsed = collapsedManageCategories.has(p.id);
       rows.push({ ...p, _isParent: true });
-      (childrenMap[p.id] || []).forEach((c) => rows.push({ ...c, _isParent: false }));
+      (childrenMap[p.id] || []).forEach((c) => rows.push({ ...c, _isParent: false, _collapsed: collapsed }));
     });
     // Orphaned children (parent filtered out)
     cats.filter((c) => c.parent_id && !parents.find((p) => p.id === c.parent_id))
@@ -2346,17 +2384,17 @@
           <thead><tr>
             <th>Name</th>
             <th class="hide-sm">Slug</th>
-            <th class="right">Templates</th>
+            <th class="right">Visible / total templates</th>
             <th class="right hide-sm">Order</th>
             <th>Visible</th>
             <th class="right">Actions</th>
           </tr></thead>
           <tbody>
             ${rows.map((c) => `
-              <tr class="${c._isParent ? 'row-parent' : 'row-sub'}">
-                <td><div class="name">${esc(c.name)}</div></td>
+              <tr class="${c._isParent ? 'row-parent' : 'row-sub'}" style="${c._collapsed ? 'display:none' : ''}">
+                <td><div class="name" style="display:flex;align-items:center;gap:6px">${c._isParent && childrenMap[c.id]?.length ? `<button class="btn btn-ghost btn-icon" style="--h:24px;transform:rotate(${collapsedManageCategories.has(c.id) ? '0deg' : '90deg'})" aria-label="${collapsedManageCategories.has(c.id) ? 'Expand' : 'Collapse'} subcategories under ${esc(c.name)}" aria-expanded="${!collapsedManageCategories.has(c.id)}" onclick="toggleManageCategory(${js(c.id)})">${ic('chev')}</button>` : ''}<span>${esc(c.name)}</span></div></td>
                 <td class="hide-sm"><span class="mono muted">${esc(c.slug)}</span></td>
-                <td class="right num"><strong>${fmt(c.template_count)}</strong></td>
+                ${(() => { const count = categoryVisibleTotal(c); return `<td class="right num" title="${fmt(count.visible)} visible, ${fmt(count.hidden)} hidden"><strong>${fmt(count.visible)} / ${fmt(count.total)}</strong></td>`; })()}
                 <td class="right num muted hide-sm">${esc(c.display_order)}</td>
                 <td>
                   <label class="toggle" title="${c.is_active ? 'Visible in the app — click to hide' : 'Hidden — click to show'}">
@@ -2369,7 +2407,7 @@
                     <button class="btn btn-ghost btn-xs" onclick="openCat(${js(c.id)})">${ic('image')}Open</button>
                     ${c._isParent ? `<button class="btn btn-ghost btn-xs" onclick="openSubcategoryModal(${js(c.id)})">${ic('plus')}Sub</button>` : ''}
                     <button class="btn btn-secondary btn-xs" onclick="openEditCategoryModal(${js(c.id)})">${ic('edit')}Edit</button>
-                    <button class="btn btn-danger-soft btn-icon" style="--h:28px" title="Delete permanently" aria-label="Delete ${esc(c.name)}" onclick="openPurgeCategoryModal(${js(c.id)}, ${js(c.name)}, ${c._isParent}, ${Number(c.template_count) || 0})">${ic('trash')}</button>
+                    <button class="btn btn-danger-soft btn-icon" style="--h:28px" title="Delete permanently" aria-label="Delete ${esc(c.name)}" onclick="openPurgeCategoryModal(${js(c.id)}, ${js(c.name)}, ${c._isParent}, ${categoryPurgeTemplateCount(c)})">${ic('trash')}</button>
                   </div>
                 </td>
               </tr>
