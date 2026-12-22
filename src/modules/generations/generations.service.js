@@ -111,12 +111,17 @@ export async function createGeneration(auth, { templateId, imageId, garmentType 
   }
 
   const { rows: [template] } = await query(
-    `SELECT t.id, t.garment_image_path FROM templates t JOIN categories c ON c.id = t.category_id
+    `SELECT t.id, t.garment_image_path,
+            EXISTS (SELECT 1 FROM template_images ti WHERE ti.template_id = t.id AND ti.kind = 'garment') AS has_stored_garment
+       FROM templates t JOIN categories c ON c.id = t.category_id
       WHERE t.id = $1 AND t.is_active AND c.is_active`,
     [templateId],
   );
   if (!template) throw notFound('Template not found.');
-  if (!template.garment_image_path?.trim()) throw conflict('This template is not available yet.', 'TEMPLATE_UNAVAILABLE');
+  const hasRemoteGarment = /^https:\/\//i.test(template.garment_image_path?.trim() || '');
+  if (!hasRemoteGarment && !template.has_stored_garment) {
+    throw conflict('This template is not available yet.', 'TEMPLATE_UNAVAILABLE');
+  }
 
   const image = await findOwnedImage(auth, imageId);
   if (image.kind !== 'upload') throw new AppError(400, 'VALIDATION_ERROR', 'Choose one of your uploaded photos.');

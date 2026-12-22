@@ -27,7 +27,11 @@ export function presentTemplate(row, { admin = false } = {}) {
 export async function listTemplates({ categoryId, includeChildren, featured, garmentType, search }, limit, offset) {
   // Templates without a reference garment cannot be generated. Keep them out of the
   // app catalog so a user cannot select one and hit TEMPLATE_UNAVAILABLE on submit.
-  const where = ['t.is_active', 'c.is_active', "NULLIF(BTRIM(t.garment_image_path), '') IS NOT NULL"];
+  const where = [
+    't.is_active',
+    'c.is_active',
+    "(BTRIM(t.garment_image_path) ILIKE 'https://%' OR EXISTS (SELECT 1 FROM template_images ti WHERE ti.template_id = t.id AND ti.kind = 'garment'))",
+  ];
   const params = [];
   const add = (clause, value) => { params.push(value); where.push(clause.replace('?', `$${params.length}`)); };
 

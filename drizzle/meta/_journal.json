@@ -127,6 +127,13 @@
       "when": 1797300000002,
       "tag": "0017_generation_provider_fallback",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797300000003,
+      "tag": "0018_bulk_template_garment_references",
+      "breakpoints": true
     }
   ]
 }

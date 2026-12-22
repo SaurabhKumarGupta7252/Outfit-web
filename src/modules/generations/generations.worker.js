@@ -87,8 +87,21 @@ async function submit(id) {
   try {
     const { rows: [template] } = await query('SELECT garment_image_path, garment_type FROM templates WHERE id = $1', [generation.template_id]);
     const { rows: [image] } = await query('SELECT * FROM images WHERE id = $1 AND deleted_at IS NULL', [generation.uploaded_image_id]);
-    if (!template?.garment_image_path || !image) throw new Error('Template or photo is no longer available.');
-    const [person, garment] = await Promise.all([fetchImageBytes(image), fetchGarment(template.garment_image_path)]);
+    const { rows: [storedGarment] } = await query(
+      `SELECT public_id, format, mime_type FROM template_images
+        WHERE template_id = $1 AND kind = 'garment' ORDER BY created_at DESC LIMIT 1`,
+      [generation.template_id],
+    );
+    const remoteGarmentPath = /^https:\/\//i.test(template?.garment_image_path?.trim() || '')
+      ? template.garment_image_path.trim()
+      : null;
+    if ((!remoteGarmentPath && !storedGarment) || !image) {
+      throw new Error('Template or photo is no longer available.');
+    }
+    const garmentRequest = remoteGarmentPath
+      ? fetchGarment(remoteGarmentPath)
+      : fetchImageBytes(storedGarment).then(({ body }) => body);
+    const [person, garment] = await Promise.all([fetchImageBytes(image), garmentRequest]);
     inputs = {
       person: { body: person.body, extension: requireType(person.body, 'Photo').extension, image },
       garment: { body: garment, extension: requireType(garment, 'Garment image').extension },
