@@ -2391,7 +2391,7 @@
           <tbody>
             ${rows.map((c) => `
               <tr class="${c._isParent ? 'row-parent' : 'row-sub'}" style="${c._collapsed ? 'display:none' : ''}">
-                <td><div class="name" style="display:flex;align-items:center;gap:6px">${c._isParent && childrenMap[c.id]?.length ? `<button class="btn btn-ghost btn-icon" style="--h:24px;transform:rotate(${collapsedManageCategories.has(c.id) ? '-90deg' : '0deg'})" aria-label="${collapsedManageCategories.has(c.id) ? 'Expand' : 'Collapse'} subcategories under ${esc(c.name)}" aria-expanded="${!collapsedManageCategories.has(c.id)}" onclick="toggleManageCategory(${js(c.id)})">${ic('chev')}</button>` : ''}<span>${esc(c.name)}</span></div></td>
+                <td><div class="name" style="display:flex;align-items:center;gap:6px">${c._isParent && childrenMap[c.id]?.length ? `<button class="btn btn-ghost btn-icon" style="--h:24px;transform:rotate(${collapsedManageCategories.has(c.id) ? '0deg' : '90deg'})" aria-label="${collapsedManageCategories.has(c.id) ? 'Expand' : 'Collapse'} subcategories under ${esc(c.name)}" aria-expanded="${!collapsedManageCategories.has(c.id)}" onclick="toggleManageCategory(${js(c.id)})">${ic('chev')}</button>` : ''}<span>${esc(c.name)}</span></div></td>
                 <td class="hide-sm"><span class="mono muted">${esc(c.slug)}</span></td>
                 ${(() => { const count = categoryVisibleTotal(c); return `<td class="right num" title="${fmt(count.visible)} visible, ${fmt(count.hidden)} hidden"><strong>${fmt(count.visible)} / ${fmt(count.total)}</strong></td>`; })()}
                 <td class="right num muted hide-sm">${esc(c.display_order)}</td>
