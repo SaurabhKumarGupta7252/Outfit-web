@@ -1839,14 +1839,14 @@
 
   async function deleteTemplate(id, name) {
     const ok = await confirmDialog({
-      title: 'Remove this template?',
-      message: `<strong>${esc(name || 'This template')}</strong> will be deactivated and disappear from the app. Past generations are kept.`,
-      confirmLabel: 'Remove template', tone: 'danger', icon: 'trash',
+      title: 'Hide this template?',
+      message: `<strong>${esc(name || 'This template')}</strong> will be hidden from the app. This is a soft delete: the template stays in the database and past generations are kept.`,
+      confirmLabel: 'Hide template', tone: 'danger', icon: 'eye-off',
     });
     if (!ok) return;
     try {
       await api('/admin/templates/' + id, { method: 'DELETE' });
-      toast('Template removed');
+      toast('Template hidden');
       loadCategories();
       if (currentCatId) showCategory(currentCatId, currentCatName, currentPage);
     } catch (err) { toast(err.message, 'error'); }
@@ -2345,7 +2345,7 @@
           <thead><tr>
             <th>Name</th>
             <th class="hide-sm">Slug</th>
-            <th class="right">Templates</th>
+            <th class="right">Visible / hidden templates</th>
             <th class="right hide-sm">Order</th>
             <th>Visible</th>
             <th class="right">Actions</th>
@@ -2355,7 +2355,7 @@
               <tr class="${c._isParent ? 'row-parent' : 'row-sub'}">
                 <td><div class="name">${esc(c.name)}</div></td>
                 <td class="hide-sm"><span class="mono muted">${esc(c.slug)}</span></td>
-                <td class="right num"><strong>${fmt(c.template_count)}</strong></td>
+                <td class="right num"><strong>${fmt(c.template_count)}</strong>${c.hidden_template_count ? ` <span class="muted" title="Hidden templates are soft-deleted and won’t appear when you open this category">+ ${fmt(c.hidden_template_count)} hidden</span>` : ''}</td>
                 <td class="right num muted hide-sm">${esc(c.display_order)}</td>
                 <td>
                   <label class="toggle" title="${c.is_active ? 'Visible in the app — click to hide' : 'Hidden — click to show'}">

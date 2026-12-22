@@ -142,6 +142,21 @@ adminRouter.use('/reports', adminReportsRouter);
 // ─── Categories ──────────────────────────────────────────────────────────────
 
 adminRouter.post('/categories', validate({ body: z.object(categoryFields).strict() }), async (req, res) => {
+  const { rows: [existing] } = await query(
+    `SELECT c.name, c.slug, c.is_active, p.name AS parent_name
+       FROM categories c LEFT JOIN categories p ON p.id = c.parent_id
+      WHERE c.slug = $1`,
+    [req.valid.body.slug],
+  );
+  if (existing) {
+    const path = existing.parent_name ? `${existing.parent_name} / ${existing.name}` : existing.name;
+    const visibility = existing.is_active ? 'visible' : 'hidden';
+    const filter = existing.is_active ? 'All' : 'Hidden';
+    throw conflict(
+      `Slug "${existing.slug}" belongs to ${visibility} category "${path}". Find it in Categories → ${filter}; hidden categories can be permanently deleted there.`,
+      'CATEGORY_SLUG_EXISTS',
+    );
+  }
   const { cols, values } = assignments(req.valid.body);
   const { rows } = await run(
     `INSERT INTO categories (${cols.join(', ')}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING *`,
@@ -315,7 +330,8 @@ adminRouter.get('/categories-all', async (_req, res) => {
   const { rows } = await query(
     `SELECT c.*,
        p.name AS parent_name,
-       (SELECT count(*)::int FROM templates t WHERE t.category_id = c.id) AS template_count
+       (SELECT count(*)::int FROM templates t WHERE t.category_id = c.id AND t.is_active) AS template_count,
+       (SELECT count(*)::int FROM templates t WHERE t.category_id = c.id AND NOT t.is_active) AS hidden_template_count
      FROM categories c
      LEFT JOIN categories p ON p.id = c.parent_id
      ORDER BY COALESCE(p.name, c.name), c.parent_id NULLS FIRST, c.display_order, c.name`,
