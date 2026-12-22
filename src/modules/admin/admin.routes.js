@@ -4,7 +4,7 @@ import { config } from '../../config/env.js';
 import { query, withTransaction } from '../../db/index.js';
 import { requireAdmin } from '../../middleware/require-auth.js';
 import { validate } from '../../middleware/validate.js';
-import { badRequest, conflict, notFound } from '../../utils/errors.js';
+import { AppError, badRequest, conflict, notFound } from '../../utils/errors.js';
 import { offsetOf, pageMeta, paginationQuery } from '../../utils/pagination.js';
 import { ok } from '../../utils/respond.js';
 import { presentCategory } from '../categories/categories.routes.js';
@@ -16,7 +16,7 @@ import { adminBannersRouter } from '../banners/banners.routes.js';
 import * as purchases from '../purchases/purchases.service.js';
 import { adminReportsRouter } from '../reports/reports.routes.js';
 import { bulkUploadTemplates, getCategoryTree, getTemplatesForCategory, uploadTemplatesToCategory } from './admin.service.js';
-import { fetchImageBytes, storeBuffer } from '../images/images.service.js';
+import { destroyStored, fetchImageBytes, storeBuffer } from '../images/images.service.js';
 import { hashPassword } from '../../security/password.js';
 import { getSetting } from '../../services/settings.js';
 import { isConfigured, providerIds, providerLabels, routingOrder } from '../../services/generation-providers.js';
@@ -216,12 +216,28 @@ adminRouter.delete('/categories/:id/purge', validate({ params: idParams }), asyn
       );
     }
 
+    const { rows: storedImages } = await client.query(
+      `SELECT DISTINCT ti.public_id FROM template_images ti
+        LEFT JOIN templates t ON t.id = ti.template_id
+       WHERE ti.category_id IN (${placeholders}) OR t.category_id IN (${placeholders})`,
+      allIds,
+    );
+
+    const cleaned = await Promise.all(storedImages.map((image) => destroyStored(image.public_id)));
+    if (cleaned.some((success) => !success)) {
+      throw new AppError(503, 'STORAGE_DELETE_FAILED', 'Could not remove all stored template images. No category records were deleted; please retry.');
+    }
+
     // Delete templates first (RESTRICT constraint); template_images cascade from templates
     await client.query(`DELETE FROM templates WHERE category_id IN (${placeholders})`, allIds);
     // Delete children, then parent (parent_id SET NULL but children already gone)
     await client.query(`DELETE FROM categories WHERE id IN (${placeholders})`, allIds);
 
-    return { categoriesDeleted: allIds.length, templatesDeleted: counts.templates };
+    return {
+      categoriesDeleted: allIds.length,
+      templatesDeleted: counts.templates,
+      storedImagesDeleted: storedImages.length,
+    };
   });
 
   ok(res, { purged: true, ...result });
@@ -326,8 +342,16 @@ adminRouter.delete('/templates/:id/purge', validate({ params: idParams }), async
         'TEMPLATE_IN_USE',
       );
     }
+    const { rows: storedImages } = await client.query(
+      'SELECT public_id FROM template_images WHERE template_id = $1',
+      [template.id],
+    );
+    const cleaned = await Promise.all(storedImages.map((image) => destroyStored(image.public_id)));
+    if (cleaned.some((success) => !success)) {
+      throw new AppError(503, 'STORAGE_DELETE_FAILED', 'Could not remove all stored template images. The template record was kept; please retry.');
+    }
     await client.query('DELETE FROM templates WHERE id = $1', [template.id]);
-    return { purged: true };
+    return { purged: true, storedImagesDeleted: storedImages.length };
   });
   ok(res, result);
 });
