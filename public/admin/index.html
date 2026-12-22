@@ -846,6 +846,7 @@
         <div class="btns">
           <button class="btn btn-secondary btn-sm" ${page <= 1 ? 'disabled' : ''} onclick="${onPage}(${page - 1})">${ic('left')}Previous</button>
           <button class="btn btn-secondary btn-sm" ${page >= totalPages ? 'disabled' : ''} onclick="${onPage}(${page + 1})">Next${ic('chev')}</button>
+          <button class="btn btn-secondary btn-sm" ${page >= totalPages ? 'disabled' : ''} onclick="${onPage}(${totalPages})">Last page${ic('chev')}</button>
         </div>
       </div>`;
   }
