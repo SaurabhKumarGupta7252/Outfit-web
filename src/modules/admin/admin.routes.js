@@ -21,6 +21,7 @@ import { hashPassword } from '../../security/password.js';
 import { getSetting } from '../../services/settings.js';
 import { isConfigured, providerIds, providerLabels, routingOrder } from '../../services/generation-providers.js';
 import { createNotification, sendNotification, deleteNotification, presentNotification } from '../notifications/notifications.service.js';
+import { hasGenerationGarment } from '../generations/garment-source.js';
 
 const idParams = z.object({ id: z.string().uuid() });
 const httpsUrl = z.string().url().max(2048).startsWith('https://');
@@ -46,8 +47,6 @@ const templateFields = {
   isActive: z.boolean().optional(),
   displayOrder: z.number().int().min(0).max(100000).optional(),
 };
-
-const hasRemoteGarment = (value) => /^https:\/\//i.test(value?.trim() || '');
 
 const columns = {
   name: 'name', slug: 'slug', description: 'description', imageUrl: 'image_url',
@@ -260,7 +259,7 @@ adminRouter.get('/templates', validate({ query: z.object(paginationQuery) }), as
 
 adminRouter.post('/templates', validate({ body: z.object(templateFields).strict() }), async (req, res) => {
   const body = req.valid.body;
-  if (body.isActive !== false && !hasRemoteGarment(body.garmentImagePath)) {
+  if (body.isActive !== false && !hasGenerationGarment({ garmentImagePath: body.garmentImagePath })) {
     throw badRequest('Add a garment reference image before making this template visible.');
   }
   const { cols, values } = assignments(body);
@@ -282,7 +281,7 @@ adminRouter.patch('/templates/:id', validate({ params: idParams, body: z.object(
   if (!current) throw notFound('Template not found.');
   const nextActive = body.isActive ?? current.is_active;
   const nextPath = body.garmentImagePath === undefined ? current.garment_image_path : body.garmentImagePath;
-  if (nextActive && !hasRemoteGarment(nextPath) && !current.has_stored_garment) {
+  if (nextActive && !hasGenerationGarment({ garmentImagePath: nextPath, hasStoredGarment: current.has_stored_garment })) {
     throw badRequest('Add a garment reference image before making this template visible.');
   }
   const { cols, values } = assignments(body);

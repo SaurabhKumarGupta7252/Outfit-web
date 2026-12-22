@@ -7,6 +7,7 @@ import { getWalletForPrincipal } from '../wallet/wallet.service.js';
 import { kickGeneration } from './generations.worker.js';
 import { storedGarmentType } from './garment-type.js';
 import { logger } from '../../logger.js';
+import { hasGenerationGarment } from './garment-source.js';
 
 // What the app shows for each stored error code. Provider details stay in the database.
 const userMessages = {
@@ -118,8 +119,10 @@ export async function createGeneration(auth, { templateId, imageId, garmentType 
     [templateId],
   );
   if (!template) throw notFound('Template not found.');
-  const hasRemoteGarment = /^https:\/\//i.test(template.garment_image_path?.trim() || '');
-  if (!hasRemoteGarment && !template.has_stored_garment) {
+  if (!hasGenerationGarment({
+    garmentImagePath: template.garment_image_path,
+    hasStoredGarment: template.has_stored_garment,
+  })) {
     throw conflict('This template is not available yet.', 'TEMPLATE_UNAVAILABLE');
   }
 

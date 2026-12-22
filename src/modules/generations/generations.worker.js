@@ -3,6 +3,7 @@ import { config } from '../../config/env.js';
 import { logger } from '../../logger.js';
 import { getProvider, nextProvider } from '../../services/generation-providers.js';
 import { providerGarmentType } from './garment-type.js';
+import { remoteGarmentPath } from './garment-source.js';
 import { getSetting } from '../../services/settings.js';
 import { destroyStored, fetchImageBytes, saveImage, sniffImageType } from '../images/images.service.js';
 
@@ -92,14 +93,12 @@ async function submit(id) {
         WHERE template_id = $1 AND kind = 'garment' ORDER BY created_at DESC LIMIT 1`,
       [generation.template_id],
     );
-    const remoteGarmentPath = /^https:\/\//i.test(template?.garment_image_path?.trim() || '')
-      ? template.garment_image_path.trim()
-      : null;
-    if ((!remoteGarmentPath && !storedGarment) || !image) {
+    const garmentPath = remoteGarmentPath(template?.garment_image_path);
+    if ((!garmentPath && !storedGarment) || !image) {
       throw new Error('Template or photo is no longer available.');
     }
-    const garmentRequest = remoteGarmentPath
-      ? fetchGarment(remoteGarmentPath)
+    const garmentRequest = garmentPath
+      ? fetchGarment(garmentPath)
       : fetchImageBytes(storedGarment).then(({ body }) => body);
     const [person, garment] = await Promise.all([fetchImageBytes(image), garmentRequest]);
     inputs = {
