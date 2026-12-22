@@ -116,7 +116,7 @@ export async function createGeneration(auth, { templateId, imageId, garmentType 
     [templateId],
   );
   if (!template) throw notFound('Template not found.');
-  if (!template.garment_image_path) throw conflict('This template is not available yet.', 'TEMPLATE_UNAVAILABLE');
+  if (!template.garment_image_path?.trim()) throw conflict('This template is not available yet.', 'TEMPLATE_UNAVAILABLE');
 
   const image = await findOwnedImage(auth, imageId);
   if (image.kind !== 'upload') throw new AppError(400, 'VALIDATION_ERROR', 'Choose one of your uploaded photos.');
