@@ -121,11 +121,12 @@ walletRouter.post('/ad-reward', async (req, res) => {
       `INSERT INTO credit_transactions
          (wallet_id, transaction_type, credit_source, amount, free_delta, purchased_delta,
           balance_before, balance_after, description)
-       VALUES ($1, 'CREDIT', 'AD_REWARD', $2, $2, 0, $3, $3 + $2, 'Rewarded ad credits')`,
+       VALUES ($1, 'CREDIT', 'AD_REWARD', $2::integer, $2::integer, 0, $3::integer,
+               $3::integer + $2::integer, 'Rewarded ad credits')`,
       [wallet.id, credits, balanceBefore],
     );
     await client.query(
-      'UPDATE wallets SET free_balance = free_balance + $2 WHERE id = $1',
+      'UPDATE wallets SET free_balance = free_balance + $2::integer WHERE id = $1',
       [wallet.id, credits],
     );
 
