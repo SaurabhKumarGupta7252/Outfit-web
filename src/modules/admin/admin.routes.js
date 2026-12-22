@@ -668,11 +668,13 @@ adminRouter.patch('/settings/:key', validate({ params: z.object({ key: z.enum(Ob
 const userListQuery = z.object({
   ...paginationQuery,
   search: z.string().trim().max(200).optional(),
+  kind: z.enum(['all', 'user', 'guest']).default('all'),
 });
 
 function presentAdminUser(row) {
   return {
     id: row.id,
+    kind: row.kind ?? 'user',
     email: row.email ?? null,
     displayName: row.display_name,
     role: row.role,
@@ -688,12 +690,16 @@ function presentAdminUser(row) {
 }
 
 adminRouter.get('/users', validate({ query: userListQuery }), async (req, res) => {
-  const { search, ...page } = req.valid.query;
+  const { search, kind, ...page } = req.valid.query;
   const params = [];
   const conditions = [];
+  if (kind !== 'all') {
+    params.push(kind);
+    conditions.push(`u.kind = $${params.length}`);
+  }
   if (search) {
     params.push(`%${search}%`);
-    conditions.push(`(u.email ILIKE $${params.length} OR u.display_name ILIKE $${params.length})`);
+    conditions.push(`(u.email ILIKE $${params.length} OR u.display_name ILIKE $${params.length} OR u.id::text = $${params.length})`);
   }
   const filter = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
   const [list, count] = await Promise.all([

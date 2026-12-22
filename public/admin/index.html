@@ -9,6 +9,12 @@
   <link rel="icon" href="/assets/mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/assets/theme.css">
   <style>
+    /* Keep the dense admin tables compact and easy to scan. */
+    :root {
+      --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
     body { min-height: 100vh; }
     body.modal-open { overflow: hidden; }
     [hidden] { display: none !important; }
@@ -249,10 +255,10 @@
     .row-parent .name { font-weight: 700; font-family: var(--serif); font-size: 14.5px; }
     .row-sub .name { padding-left: 22px; position: relative; }
     .row-sub .name::before { content: ""; position: absolute; left: 4px; top: -2px; width: 10px; height: 12px; border-left: 1.5px dashed var(--gold); border-bottom: 1.5px dashed var(--gold); border-bottom-left-radius: 4px; }
-    .user-cell { display: flex; align-items: center; gap: 12px; min-width: 220px; }
-    .user-cell .avatar { width: 34px; height: 34px; font-size: 12.5px; }
+    .user-cell { display: flex; align-items: center; gap: 10px; min-width: 220px; }
+    .user-cell .avatar { width: 32px; height: 32px; font-size: 12px; }
     .user-cell .e { font-weight: 650; }
-    .user-cell .n { font-size: 12.5px; color: var(--muted); }
+    .user-cell .n { font-size: 12px; color: var(--muted); }
     .g-badge { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; background: var(--surface-2); font-size: 10.5px; font-weight: 800; color: var(--muted); margin-left: 6px; vertical-align: 1px; }
 
     /* ── Toggle ────────────────────────────────────────────────────────── */
@@ -2841,6 +2847,7 @@
   // ─── Users ──────────────────────────────────────────────────────────────────
   let usersPage = 1;
   let usersSearch = '';
+  let usersKind = 'user';
   const USERS_PAGE_SIZE = 25;
   let usersReq = 0;
 
@@ -2860,8 +2867,13 @@
         <div class="toolbar">
           <div class="search">
             ${ic('search')}
-            <input class="input" type="search" id="userSearch" placeholder="Search by email or name" value="${esc(usersSearch)}" autocomplete="off">
+            <input class="input" type="search" id="userSearch" placeholder="Search by email, name, or ID" value="${esc(usersSearch)}" autocomplete="off">
           </div>
+          <select class="select" id="userKind" aria-label="Account type" style="width:auto;min-height:40px" onchange="usersKind=this.value;loadUsers(1,usersSearch)">
+            <option value="user" ${usersKind === 'user' ? 'selected' : ''}>Registered accounts</option>
+            <option value="guest" ${usersKind === 'guest' ? 'selected' : ''}>Guest accounts</option>
+            <option value="all" ${usersKind === 'all' ? 'selected' : ''}>All accounts</option>
+          </select>
           <span class="muted" id="usersCount" style="font-size:13px"></span>
         </div>
         <div class="card" id="usersTableWrap"></div>
@@ -2884,6 +2896,7 @@
 
     try {
       const params = new URLSearchParams({ page: usersPage, limit: USERS_PAGE_SIZE });
+      params.set('kind', usersKind);
       if (usersSearch) params.set('search', usersSearch);
       const res = await api('/admin/users?' + params);
       if (req !== usersReq || !$('usersTableWrap')) return;
@@ -2891,11 +2904,12 @@
       const total = res.meta?.total ?? users.length;
       const totalPages = Math.ceil(total / USERS_PAGE_SIZE);
       wrap.style.opacity = '';
-      $('usersCount').textContent = usersSearch ? `${plural(total, 'match', 'matches')} for "${usersSearch}"` : plural(total, 'user');
+      const accountLabel = usersKind === 'guest' ? 'guest account' : usersKind === 'all' ? 'account' : 'registered account';
+      $('usersCount').textContent = usersSearch ? `${plural(total, 'match', 'matches')} for "${usersSearch}"` : plural(total, accountLabel);
 
       if (!users.length) {
         const emptyMsg = usersSearch ? emptyState('search', 'No one found', 'Check the spelling, or search with just part of the name or email.', `<button class="btn btn-secondary btn-sm" onclick="$('userSearch').value='';loadUsers(1,'')">Clear search</button>`)
-          : emptyState('users', 'No users yet', 'Accounts appear here as people sign up in the app.', `<button class="btn btn-primary btn-sm" onclick="openCreateUserModal()">${ic('plus')}New user</button>`);
+          : emptyState('users', usersKind === 'guest' ? 'No guest accounts' : 'No registered accounts', usersKind === 'guest' ? 'Guest accounts will appear here when people use the app without signing in.' : 'Registered accounts appear here as people sign up in the app.', usersKind === 'guest' ? '' : `<button class="btn btn-primary btn-sm" onclick="openCreateUserModal()">${ic('plus')}New user</button>`);
         wrap.innerHTML = emptyMsg;
         return;
       }
@@ -2912,26 +2926,29 @@
             </tr></thead>
             <tbody>
               ${users.map((u) => {
-                const label = esc(u.email || 'No email');
+                const guest = u.kind === 'guest';
+                const label = guest ? `Guest account` : (u.displayName || u.email || `Account #${u.id}`);
+                const detail = guest ? `Device-only · #${u.id}` : (u.displayName && u.email ? u.email : `#${u.id}`);
+                const accountRef = u.email || u.displayName || (guest ? `Guest #${u.id}` : `#${u.id}`);
                 return `
                 <tr>
                   <td>
                     <div class="user-cell">
-                      <div class="avatar">${esc(initials(u.email))}</div>
+                      <div class="avatar">${esc(initials(guest ? 'Guest' : label))}</div>
                       <div style="min-width:0">
-                        <div class="e">${label}${u.googleLinked ? '<span class="g-badge" title="Google account linked">G</span>' : ''}</div>
-                        <div class="n">${u.role === 'admin' ? '<span class="pill pill-ink plain" style="padding:1px 7px;font-size:10.5px;margin-right:4px">Admin</span>' : ''}${esc(u.displayName || 'No display name')} · <span class="num">#${esc(u.id)}</span></div>
+                        <div class="e">${esc(label)}${u.googleLinked ? '<span class="g-badge" title="Google account linked">G</span>' : ''}</div>
+                        <div class="n">${esc(detail)}</div>
                       </div>
                     </div>
                   </td>
-                  <td class="hide-md">${u.role === 'admin' ? '<span class="pill pill-ink plain">Admin</span>' : '<span class="pill pill-gray plain">User</span>'}</td>
+                  <td class="hide-md">${guest ? '<span class="pill pill-gray plain">Guest</span>' : u.role === 'admin' ? '<span class="pill pill-ink plain">Admin</span>' : '<span class="pill pill-gray plain">User</span>'}</td>
                   <td><span class="credits" title="${esc(u.freeBalance)} free + ${esc(u.purchasedBalance)} purchased">${coin()}${fmt(u.totalCredits)}</span><div class="sub-num">${fmt(u.freeBalance)} free · ${fmt(u.purchasedBalance)} paid</div></td>
                   <td>${u.isActive ? '<span class="pill pill-green">Active</span>' : '<span class="pill pill-red">Deactivated</span>'}</td>
                   <td class="muted hide-md" title="${esc(new Date(u.createdAt).toLocaleString())}">${fmtDate(u.createdAt)}</td>
                   <td>
                     <div class="actions">
-                      <button class="btn btn-secondary btn-xs" onclick="openAdjustCreditsModal(${Number(u.id)}, ${js(u.email || '#' + u.id)}, ${Number(u.totalCredits) || 0})">${ic('coins')}<span class="lbl">Credits</span></button>
-                      <button class="btn btn-ghost btn-xs" title="Generation history" onclick="openUserHistoryModal(${Number(u.id)}, ${js(u.email || '#' + u.id)})">${ic('history')}<span class="lbl">History</span></button>
+                      <button class="btn btn-secondary btn-xs" onclick="openAdjustCreditsModal(${Number(u.id)}, ${js(accountRef)}, ${Number(u.totalCredits) || 0})">${ic('coins')}<span class="lbl">Credits</span></button>
+                      <button class="btn btn-ghost btn-xs" title="Generation history" onclick="openUserHistoryModal(${Number(u.id)}, ${js(accountRef)})">${ic('history')}<span class="lbl">History</span></button>
                       <button class="btn btn-ghost btn-icon" style="--h:28px" title="Edit user" aria-label="Edit ${esc(u.email || u.id)}" onclick="openEditUserModal(${Number(u.id)}, this)">${ic('edit')}</button>
                     </div>
                   </td>
