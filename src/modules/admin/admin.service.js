@@ -4,7 +4,8 @@ import { storeBuffer, sniffImageType } from '../images/images.service.js';
 
 /**
  * Processes a bulk upload of template images.
- * Each file's originalname carries the relative path: "GroupName/SubcategoryName/image.jpg".
+ * Each file's originalname carries a relative path. Parent/Subcategory/image creates or
+ * reuses a subcategory; Parent/image adds directly to the parent category.
  */
 export async function bulkUploadTemplates(files) {
   const results = { created: 0, skipped: 0, errors: [] };
@@ -14,22 +15,20 @@ export async function bulkUploadTemplates(files) {
     const relativePath = file.originalname;
     const parts = relativePath.replace(/\\/g, '/').split('/');
 
-    let groupName, subcategoryName, fileName;
+    let groupName, subcategoryName = null, fileName;
     if (parts.length >= 3) {
       groupName = parts[parts.length - 3];
       subcategoryName = parts[parts.length - 2];
       fileName = parts[parts.length - 1];
     } else if (parts.length === 2) {
       groupName = parts[0];
-      subcategoryName = parts[0];
       fileName = parts[1];
     } else {
       groupName = 'Uncategorized';
-      subcategoryName = 'Uncategorized';
       fileName = parts[0];
     }
 
-    const key = `${groupName}/${subcategoryName}`;
+    const key = `${groupName}/${subcategoryName || '__direct__'}`;
     if (!grouped.has(key)) {
       grouped.set(key, { groupName, subcategoryName, files: [] });
     }
@@ -53,19 +52,23 @@ export async function bulkUploadTemplates(files) {
         ));
       }
 
-      const subSlug = `${parentSlug}--${slugify(subcategoryName)}`;
-      let { rows: [sub] } = await query(
-        `SELECT id FROM categories WHERE slug = $1`,
-        [subSlug],
-      );
-      if (!sub) {
-        ({ rows: [sub] } = await query(
-          `INSERT INTO categories (name, slug, parent_id, display_order)
-           VALUES ($1, $2, $3, 0)
-           ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name
-           RETURNING id`,
-          [subcategoryName, subSlug, parent.id],
-        ));
+      let target = parent;
+      if (subcategoryName) {
+        const subSlug = `${parentSlug}--${slugify(subcategoryName)}`;
+        let { rows: [sub] } = await query(
+          `SELECT id FROM categories WHERE slug = $1`,
+          [subSlug],
+        );
+        if (!sub) {
+          ({ rows: [sub] } = await query(
+            `INSERT INTO categories (name, slug, parent_id, display_order)
+             VALUES ($1, $2, $3, 0)
+             ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name
+             RETURNING id`,
+            [subcategoryName, subSlug, parent.id],
+          ));
+        }
+        target = sub;
       }
 
       for (const { file, fileName } of groupFiles) {
@@ -83,14 +86,14 @@ export async function bulkUploadTemplates(files) {
             `INSERT INTO templates (category_id, name, garment_type, is_active, display_order)
              VALUES ($1, $2, 'entire_outfit', true, 0)
              RETURNING id`,
-            [sub.id, templateName],
+            [target.id, templateName],
           );
 
           const { rows: [templateImage] } = await query(
             `INSERT INTO template_images (template_id, category_id, public_id, format, bytes, mime_type, width, height, kind)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'preview')
              RETURNING id`,
-            [template.id, sub.id, stored.public_id, stored.format, stored.bytes,
+            [template.id, target.id, stored.public_id, stored.format, stored.bytes,
               type.mime, stored.width ?? null, stored.height ?? null],
           );
 
