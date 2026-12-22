@@ -204,6 +204,18 @@ adminRouter.delete('/categories/:id/purge', validate({ params: idParams }), asyn
       allIds,
     );
 
+    const { rows: [usage] } = await client.query(
+      `SELECT count(*)::int AS generations FROM generations g
+        JOIN templates t ON t.id = g.template_id WHERE t.category_id IN (${placeholders})`,
+      allIds,
+    );
+    if (usage.generations > 0) {
+      throw conflict(
+        `Cannot permanently delete this category because its templates are used by ${usage.generations} past or current generation(s). Hide the category to preserve generation history.`,
+        'CATEGORY_IN_USE',
+      );
+    }
+
     // Delete templates first (RESTRICT constraint); template_images cascade from templates
     await client.query(`DELETE FROM templates WHERE category_id IN (${placeholders})`, allIds);
     // Delete children, then parent (parent_id SET NULL but children already gone)
@@ -299,6 +311,27 @@ adminRouter.delete('/templates/:id', validate({ params: idParams }), async (req,
   ok(res, { deleted: true });
 });
 
+// Permanently delete templates only when generation history does not reference them.
+adminRouter.delete('/templates/:id/purge', validate({ params: idParams }), async (req, res) => {
+  const result = await withTransaction(async (client) => {
+    const { rows: [template] } = await client.query('SELECT id, name FROM templates WHERE id = $1 FOR UPDATE', [req.valid.params.id]);
+    if (!template) throw notFound('Template not found.');
+    const { rows: [usage] } = await client.query(
+      'SELECT count(*)::int AS generations FROM generations WHERE template_id = $1',
+      [template.id],
+    );
+    if (usage.generations > 0) {
+      throw conflict(
+        `Cannot permanently delete "${template.name}" because it is used by ${usage.generations} past or current generation(s). Hide it to preserve generation history.`,
+        'TEMPLATE_IN_USE',
+      );
+    }
+    await client.query('DELETE FROM templates WHERE id = $1', [template.id]);
+    return { purged: true };
+  });
+  ok(res, result);
+});
+
 // ─── Bulk Upload ─────────────────────────────────────────────────────────────
 
 adminRouter.post('/templates/bulk-upload', parseBulkUpload, async (req, res) => {
@@ -341,9 +374,12 @@ adminRouter.get('/categories-all', async (_req, res) => {
 
 // ─── Category templates (for admin panel) ─────────────────────────────────────
 
-adminRouter.get('/categories/:id/templates', validate({ params: idParams, query: z.object(paginationQuery) }), async (req, res) => {
-  const { page, limit } = req.valid.query;
-  const result = await getTemplatesForCategory(req.valid.params.id, limit, offsetOf({ page, limit }));
+adminRouter.get('/categories/:id/templates', validate({
+  params: idParams,
+  query: z.object({ ...paginationQuery, visibility: z.enum(['visible', 'hidden', 'all']).default('visible') }),
+}), async (req, res) => {
+  const { page, limit, visibility } = req.valid.query;
+  const result = await getTemplatesForCategory(req.valid.params.id, limit, offsetOf({ page, limit }), visibility);
   ok(res, result, { meta: pageMeta({ page, limit }, result.total) });
 });
 
