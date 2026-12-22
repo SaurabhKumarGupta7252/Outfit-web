@@ -3,6 +3,7 @@ import { config } from '../../config/env.js';
 import { logger } from '../../logger.js';
 import { getProvider, nextProvider } from '../../services/generation-providers.js';
 import { providerGarmentType } from './garment-type.js';
+import { remoteGarmentPath } from './garment-source.js';
 import { getSetting } from '../../services/settings.js';
 import { destroyStored, fetchImageBytes, saveImage, sniffImageType } from '../images/images.service.js';
 
@@ -87,8 +88,19 @@ async function submit(id) {
   try {
     const { rows: [template] } = await query('SELECT garment_image_path, garment_type FROM templates WHERE id = $1', [generation.template_id]);
     const { rows: [image] } = await query('SELECT * FROM images WHERE id = $1 AND deleted_at IS NULL', [generation.uploaded_image_id]);
-    if (!template?.garment_image_path || !image) throw new Error('Template or photo is no longer available.');
-    const [person, garment] = await Promise.all([fetchImageBytes(image), fetchGarment(template.garment_image_path)]);
+    const { rows: [storedGarment] } = await query(
+      `SELECT public_id, format, mime_type FROM template_images
+        WHERE template_id = $1 AND kind = 'garment' ORDER BY created_at DESC LIMIT 1`,
+      [generation.template_id],
+    );
+    const garmentPath = remoteGarmentPath(template?.garment_image_path);
+    if ((!garmentPath && !storedGarment) || !image) {
+      throw new Error('Template or photo is no longer available.');
+    }
+    const garmentRequest = garmentPath
+      ? fetchGarment(garmentPath)
+      : fetchImageBytes(storedGarment).then(({ body }) => body);
+    const [person, garment] = await Promise.all([fetchImageBytes(image), garmentRequest]);
     inputs = {
       person: { body: person.body, extension: requireType(person.body, 'Photo').extension, image },
       garment: { body: garment, extension: requireType(garment, 'Garment image').extension },

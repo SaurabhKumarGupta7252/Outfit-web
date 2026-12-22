@@ -21,6 +21,7 @@ import { hashPassword } from '../../security/password.js';
 import { getSetting } from '../../services/settings.js';
 import { isConfigured, providerIds, providerLabels, routingOrder } from '../../services/generation-providers.js';
 import { createNotification, sendNotification, deleteNotification, presentNotification } from '../notifications/notifications.service.js';
+import { hasGenerationGarment } from '../generations/garment-source.js';
 
 const idParams = z.object({ id: z.string().uuid() });
 const httpsUrl = z.string().url().max(2048).startsWith('https://');
@@ -39,7 +40,7 @@ const templateFields = {
   name: z.string().trim().min(1).max(120),
   description: z.string().trim().max(1000).nullable().optional(),
   previewImageUrl: httpsUrl.nullable().optional(),
-  garmentImagePath: z.string().trim().min(1).max(2048).nullable().optional(),
+  garmentImagePath: httpsUrl.nullable().optional(),
   garmentType: z.enum(garmentTypes).optional(),
   isFeatured: z.boolean().optional(),
   isPremium: z.boolean().optional(),
@@ -300,7 +301,11 @@ adminRouter.get('/templates', validate({ query: z.object(paginationQuery) }), as
 });
 
 adminRouter.post('/templates', validate({ body: z.object(templateFields).strict() }), async (req, res) => {
-  const { cols, values } = assignments(req.valid.body);
+  const body = req.valid.body;
+  if (body.isActive !== false && !hasGenerationGarment({ garmentImagePath: body.garmentImagePath })) {
+    throw badRequest('Add a garment reference image before making this template visible.');
+  }
+  const { cols, values } = assignments(body);
   const { rows } = await run(
     `INSERT INTO templates (${cols.join(', ')}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING *`,
     values,
@@ -309,7 +314,20 @@ adminRouter.post('/templates', validate({ body: z.object(templateFields).strict(
 });
 
 adminRouter.patch('/templates/:id', validate({ params: idParams, body: z.object(templateFields).partial().strict() }), async (req, res) => {
-  const { cols, values } = assignments(req.valid.body);
+  const body = req.valid.body;
+  const { rows: [current] } = await query(
+    `SELECT garment_image_path, is_active,
+            EXISTS (SELECT 1 FROM template_images ti WHERE ti.template_id = templates.id AND ti.kind = 'garment') AS has_stored_garment
+       FROM templates WHERE id = $1`,
+    [req.valid.params.id],
+  );
+  if (!current) throw notFound('Template not found.');
+  const nextActive = body.isActive ?? current.is_active;
+  const nextPath = body.garmentImagePath === undefined ? current.garment_image_path : body.garmentImagePath;
+  if (nextActive && !hasGenerationGarment({ garmentImagePath: nextPath, hasStoredGarment: current.has_stored_garment })) {
+    throw badRequest('Add a garment reference image before making this template visible.');
+  }
+  const { cols, values } = assignments(body);
   const { rows } = await run(
     `UPDATE templates SET ${cols.map((col, i) => `${col} = $${i + 2}`).join(', ')}, updated_at = now() WHERE id = $1 RETURNING *`,
     [req.valid.params.id, ...values],

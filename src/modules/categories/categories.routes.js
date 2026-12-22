@@ -28,7 +28,10 @@ const categoriesRouter = Router();
 // Returns the full category tree: parent categories with nested children.
 categoriesRouter.get('/', async (_req, res) => {
   const { rows } = await query(
-    `SELECT c.*, (SELECT count(*)::int FROM templates t WHERE t.category_id = c.id AND t.is_active) AS template_count
+    `SELECT c.*, (SELECT count(*)::int FROM templates t WHERE t.category_id = c.id AND t.is_active
+                   AND (BTRIM(t.garment_image_path) ILIKE 'https://%' OR EXISTS (
+                     SELECT 1 FROM template_images ti WHERE ti.template_id = t.id AND ti.kind = 'garment'
+                   ))) AS template_count
        FROM categories c WHERE c.is_active ORDER BY c.display_order, c.name`,
   );
 
@@ -55,7 +58,10 @@ categoriesRouter.get('/', async (_req, res) => {
 
 categoriesRouter.get('/:id', validate({ params: idParams }), async (req, res) => {
   const { rows } = await query(
-    `SELECT c.*, (SELECT count(*)::int FROM templates t WHERE t.category_id = c.id AND t.is_active) AS template_count
+    `SELECT c.*, (SELECT count(*)::int FROM templates t WHERE t.category_id = c.id AND t.is_active
+                   AND (BTRIM(t.garment_image_path) ILIKE 'https://%' OR EXISTS (
+                     SELECT 1 FROM template_images ti WHERE ti.template_id = t.id AND ti.kind = 'garment'
+                   ))) AS template_count
        FROM categories c WHERE c.id = $1 AND c.is_active`,
     [req.valid.params.id],
   );

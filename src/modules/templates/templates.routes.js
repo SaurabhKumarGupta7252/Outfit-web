@@ -29,7 +29,10 @@ templatesRouter.get('/', validate({ query: listQuery }), async (req, res) => {
 templatesRouter.get('/:id', validate({ params: z.object({ id: z.string().uuid() }) }), async (req, res) => {
   const { rows } = await query(
     `SELECT t.*, c.name AS category_name FROM templates t JOIN categories c ON c.id = t.category_id
-      WHERE t.id = $1 AND t.is_active AND c.is_active`,
+      WHERE t.id = $1 AND t.is_active AND c.is_active
+        AND (BTRIM(t.garment_image_path) ILIKE 'https://%' OR EXISTS (
+          SELECT 1 FROM template_images ti WHERE ti.template_id = t.id AND ti.kind = 'garment'
+        ))`,
     [req.valid.params.id],
   );
   if (!rows[0]) throw notFound('Template not found.');

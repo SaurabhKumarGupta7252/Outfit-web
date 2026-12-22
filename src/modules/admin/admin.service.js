@@ -97,6 +97,15 @@ export async function bulkUploadTemplates(files) {
               type.mime, stored.width ?? null, stored.height ?? null],
           );
 
+          // Folder uploads are explicitly garment photos. Keep one private asset in
+          // Cloudinary, with separate metadata rows for its preview and generation roles.
+          await query(
+            `INSERT INTO template_images (template_id, category_id, public_id, format, bytes, mime_type, width, height, kind)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'garment')`,
+            [template.id, sub.id, stored.public_id, stored.format, stored.bytes,
+              type.mime, stored.width ?? null, stored.height ?? null],
+          );
+
           await query(
             `UPDATE templates SET preview_image_url = $1, updated_at = now() WHERE id = $2`,
             [`/api/v1/template-images/${templateImage.id}/content`, template.id],
@@ -175,6 +184,14 @@ export async function uploadTemplatesToCategory(categoryId, files, subfolder = n
         `INSERT INTO template_images (template_id, category_id, public_id, format, bytes, mime_type, width, height, kind)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'preview')
          RETURNING id`,
+        [template.id, targetId, stored.public_id, stored.format, stored.bytes,
+          type.mime, stored.width ?? null, stored.height ?? null],
+      );
+
+      // A single upload serves as both the visible preview and the garment reference.
+      await query(
+        `INSERT INTO template_images (template_id, category_id, public_id, format, bytes, mime_type, width, height, kind)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'garment')`,
         [template.id, targetId, stored.public_id, stored.format, stored.bytes,
           type.mime, stored.width ?? null, stored.height ?? null],
       );
