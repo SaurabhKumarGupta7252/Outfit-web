@@ -728,6 +728,8 @@
     <div class="side-scroll">
       <nav class="nav">
         <button class="nav-item" id="navDashboard" onclick="go('dashboard')"><svg class="ic"><use href="#i-dashboard"/></svg>Dashboard</button>
+        <button class="nav-item" id="navCreations" onclick="go('creations')"><svg class="ic"><use href="#i-sparkle"/></svg>Creation history</button>
+        <button class="nav-item" id="navProviderAccounts" onclick="go('providerAccounts')"><svg class="ic"><use href="#i-settings"/></svg>Provider API keys</button>
         <button class="nav-item" id="navUsers" onclick="go('users')"><svg class="ic"><use href="#i-users"/></svg>Users</button>
         <button class="nav-item" id="navDevices" onclick="go('devices')"><svg class="ic"><use href="#i-device"/></svg>Devices</button>
         <button class="nav-item" id="navReports" onclick="go('reports')"><svg class="ic"><use href="#i-flag"/></svg>Reports<span class="nav-badge" id="navReportsBadge" hidden></span></button>
@@ -1111,6 +1113,8 @@
     plans: () => showPlans(),
     purchases: () => showPurchases(),
     settings: () => showSettings(),
+    providerAccounts: () => showProviderAccounts(),
+    creations: () => showCreations(),
     reports: () => showReports(),
     notifications: () => showNotifications(),
   };
@@ -2699,7 +2703,7 @@
           <span class="well" style="width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent);flex:none">${ic('sparkle')}</span>
           <div style="flex:1">
             <h3>Image generation provider</h3>
-            <p><em>Automatic</em> tries providers in your order and silently switches to the next one if a provider fails (no credits, outage, rate limit, job error or timeout). The user is charged once either way. <em>Force one</em> uses a single provider with no fallback.</p>
+            <p><em>Automatic</em> tries providers in your order and silently switches to the next one if a provider fails (no credits, outage, rate limit, job error or timeout). The user is charged once either way. <em>Force one</em> uses a single provider. Both modes try its next key on confirmed credit or authentication rejection.</p>
           </div>
         </div>
         <div id="providerBody">${skeletonLines(2)}</div>
@@ -2944,7 +2948,7 @@
     const byId = Object.fromEntries(providerInfo.providers.map((p) => [p.id, p]));
     const keyPill = (p) => p.configured
       ? '<span class="pill pill-green">API key set</span>'
-      : '<span class="pill pill-red">No API key</span>';
+      : '<span class="pill pill-red">No eligible key</span>';
     const d = providerDraft;
     const usable = d.mode === 'forced'
       ? (byId[d.forcedProvider]?.configured ? [d.forcedProvider] : [])
@@ -2996,8 +3000,8 @@
     const d = providerDraft;
     if (d.mode === 'forced' && !providerInfo.providers.find((p) => p.id === d.forcedProvider)?.configured) {
       const ok = await confirmDialog({
-        title: 'Force a provider without an API key?',
-        message: 'This provider has no API key on the server, so every new generation will be refused until the key is added.',
+        title: 'Force a provider without an eligible key?',
+        message: 'This provider has no eligible key. Enable, refresh or add an account under Provider API keys before using it.',
         confirmLabel: 'Save anyway', icon: 'alert',
       });
       if (!ok) return;
@@ -4659,6 +4663,117 @@
       closeTopModal();
       loadNotifications(1);
     });
+  }
+
+  // ─── Provider accounts and creation-first history ───────────────────────────
+  let providerAccountGroups = [], providerAccountLoad = 0;
+  async function showProviderAccounts() {
+    const requestId = ++providerAccountLoad;
+    setActiveNav('navProviderAccounts');
+    setContent(`${pageHead({ title: 'Provider API keys', sub: 'Priority order within each provider. The first enabled, healthy key is active for new jobs.' })}<div id="providerAccountList">Loading accounts…</div>`);
+    try {
+      const res = await api('/admin/provider-accounts');
+      if (!$('providerAccountList') || requestId !== providerAccountLoad) return;
+      providerAccountGroups = res.data.providers;
+      $('providerAccountList').innerHTML = `<p class="hint">Balances are snapshots from the provider; use Refresh to check current credits. After a top-up, refresh the exhausted key to make it eligible again. <button class="btn btn-secondary btn-sm" onclick="go('settings')">Provider routing</button> <button class="btn btn-secondary btn-sm" onclick="showProviderAccounts()">Reload account states</button></p>` + providerAccountGroups.map((group) => `
+        <section class="card" style="margin-top:20px">
+          <div class="card-head"><div><h2>${esc(PROVIDER_NAMES[group.provider])}</h2><div class="hint">${group.environmentFallback ? 'Environment key active. Adding your first account switches this provider to managed keys.' : group.activeAccountId ? 'Active key highlighted below. Lower priority numbers are tried first.' : 'No eligible key. New jobs cannot use this provider.'}</div></div>
+          <button class="btn btn-primary" onclick="editProviderAccount(${js(group.provider)})">Add API key</button></div>
+          <div class="table-wrap"><table class="table"><thead><tr><th>Account / key</th><th>State</th><th>Credits</th><th>Priority</th><th>Actions</th></tr></thead><tbody>
+          ${group.accounts.map((a) => `<tr>
+            <td><strong>${esc(a.accountName)}</strong><div class="hint">${esc(a.keyHint)}${a.hasSecret ? ' · secret stored' : ''}</div>${a.lastError ? `<div class="hint" style="color:var(--danger)">${esc(a.lastError)}</div>` : ''}</td>
+            <td>${a.active ? '<span class="pill pill-green">ACTIVE</span>' : `<span class="pill">${esc(!a.enabled ? 'Disabled' : a.health === 'ready' || a.health === 'unknown' ? 'Standby' : a.health)}</span>`}<div class="hint">${a.lastUsedAt ? 'Last used ' + fmtDate(a.lastUsedAt) + ' ' + fmtTime(a.lastUsedAt) : 'Not used yet'}</div></td>
+            <td><strong>${a.credits === null ? 'Unknown' : esc(a.credits)}</strong><div class="hint">${a.creditsCheckedAt ? fmtDate(a.creditsCheckedAt) + ' ' + fmtTime(a.creditsCheckedAt) : 'Never checked'}</div></td>
+            <td>${a.priority}</td><td><div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button class="btn btn-secondary btn-xs" onclick="providerAccountAction(${js(a.id)}, 'refresh', this)">Refresh</button>
+            <button class="btn btn-secondary btn-xs" onclick="editProviderAccount(${js(group.provider)}, ${js(a.id)})">Edit</button>
+            <button class="btn btn-secondary btn-xs" onclick="providerAccountAction(${js(a.id)}, '${a.enabled ? 'disable' : 'enable'}', this)">${a.enabled ? 'Disable' : 'Enable'}</button>
+            <button class="btn btn-danger-soft btn-xs" onclick="providerAccountAction(${js(a.id)}, 'delete', this)">Delete</button></div></td></tr>`).join('') || '<tr><td colspan="5">No managed keys yet.</td></tr>'}
+          </tbody></table></div></section>`).join('');
+    } catch (err) { if ($('providerAccountList') && requestId === providerAccountLoad) $('providerAccountList').innerHTML = errorBox(err.message); }
+  }
+  function editProviderAccount(provider, id) {
+    const a = providerAccountGroups.find((g) => g.provider === provider)?.accounts.find((r) => r.id === id);
+    openModal(`<form id="providerAccountForm">
+      ${modalHead(a ? 'Edit API key' : 'Add API key', PROVIDER_NAMES[provider])}
+      <div class="modal-body">
+        <div class="field"><label for="paName">Account name</label><input class="input" id="paName" maxlength="160" value="${esc(a?.accountName || '')}" placeholder="Optional; detected when supported"></div>
+        <div class="field"><label for="paKey">API key ${a ? '(leave blank to keep)' : ''}</label><input class="input" id="paKey" type="password" autocomplete="new-password" maxlength="4096" ${a ? '' : 'required'}></div>
+        <div class="field"><label for="paSecret">Optional secret key ${a ? '(leave blank to keep)' : ''}</label><input class="input" id="paSecret" type="password" autocomplete="new-password" maxlength="4096"><div class="hint">Stored securely for your records. These integrations authenticate with the API key only.</div></div>
+        ${a?.hasSecret ? '<label><input type="checkbox" id="paClearSecret"> Remove stored secret</label>' : ''}
+        <div class="field"><label for="paPriority">Priority (lower is first)</label><input class="input" id="paPriority" type="number" min="0" max="100000" required value="${a?.priority ?? 100}"></div>
+        <label><input type="checkbox" id="paEnabled" ${a?.enabled !== false ? 'checked' : ''}> Enabled</label>
+        <p class="hint">Replacing credentials keeps the old version for jobs already in progress.</p>
+      </div><div class="modal-actions"><button type="button" class="btn btn-secondary" onclick="closeTopModal()">Cancel</button><button class="btn btn-primary" type="submit">Save account</button></div></form>`);
+    $('providerAccountForm').onsubmit = async (event) => {
+      event.preventDefault();
+      const button = event.submitter; button.disabled = true;
+      const data = { priority: Number($('paPriority').value), enabled: $('paEnabled').checked };
+      if ($('paName').value.trim()) data.accountName = $('paName').value.trim();
+      if ($('paKey').value.trim()) data.apiKey = $('paKey').value.trim();
+      if ($('paSecret').value.trim()) data.secretKey = $('paSecret').value.trim();
+      if ($('paClearSecret')?.checked) data.secretKey = null;
+      if (!id) data.provider = provider;
+      try {
+        const res = await api('/admin/provider-accounts' + (id ? '/' + id : ''), { method: id ? 'PATCH' : 'POST', body: JSON.stringify(data) });
+        closeTopModal(); toast(res.data.account.lastError || 'Account saved.', res.data.account.lastError ? 'error' : 'success'); await showProviderAccounts();
+      } catch (err) { toast(err.message, 'error'); button.disabled = false; }
+    };
+  }
+  async function providerAccountAction(id, action, button) {
+    if (action === 'delete' && !await confirmDialog({ title: 'Delete API key?', message: 'It will stop receiving new jobs. Its encrypted credential is retained for existing jobs and history.', confirmLabel: 'Delete', tone: 'danger' })) return;
+    button.disabled = true;
+    try {
+      const res = await api('/admin/provider-accounts/' + id + (action === 'refresh' ? '/refresh' : ''), {
+        method: action === 'delete' ? 'DELETE' : action === 'refresh' ? 'POST' : 'PATCH',
+        ...(action === 'enable' || action === 'disable' ? { body: JSON.stringify({ enabled: action === 'enable' }) } : {}),
+      });
+      toast(res.data.account?.lastError || 'Account updated.', res.data.account?.lastError ? 'error' : 'success');
+      await showProviderAccounts();
+    } catch (err) { toast(err.message, 'error'); button.disabled = false; }
+  }
+  let creationPage = 1, creationProvider = '', creationStatus = '', creationLoad = 0;
+  async function showCreations() {
+    const requestId = ++creationLoad;
+    setActiveNav('navCreations');
+    setContent(`${pageHead({ title: 'Creation history', sub: 'All users and guests, including failed attempts. Provider filters include fallback attempts.' })}
+      <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:20px">
+      <select class="select" style="width:auto" aria-label="Provider" onchange="creationProvider=this.value;creationPage=1;showCreations()"><option value="">All providers</option>${Object.entries(PROVIDER_NAMES).map(([id, label]) => `<option value="${id}" ${creationProvider === id ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>
+      <select class="select" style="width:auto" aria-label="Status" onchange="creationStatus=this.value;creationPage=1;showCreations()"><option value="">All statuses</option>${['PENDING','RESERVED','SUBMITTED','PROCESSING','COMPLETED','FAILED','REFUNDED'].map((s) => `<option ${s === creationStatus ? 'selected' : ''}>${s}</option>`).join('')}</select>
+      <button class="btn btn-secondary" onclick="showCreations()">Refresh</button></div><div id="creationList">Loading creations…</div>`);
+    try {
+      const params = new URLSearchParams({ page: creationPage, limit: 24 });
+      if (creationProvider) params.set('provider', creationProvider);
+      if (creationStatus) params.set('status', creationStatus);
+      const res = await api('/admin/generations?' + params);
+      if (!$('creationList') || requestId !== creationLoad) return;
+      const gens = res.data.generations, total = res.meta?.total || 0;
+      $('creationList').innerHTML = `<p class="hint">${total} creations</p><div class="tgrid" style="grid-template-columns:repeat(auto-fill,minmax(230px,1fr))">${gens.map((g) => `<article class="tcard">
+        <button class="thumb" style="width:100%;border:0;cursor:pointer" onclick="openCreation(${js(g.id)})" aria-label="Open creation details">${g.outputUrl || g.inputUrl ? `<img id="creation-${esc(g.id)}" alt="${g.outputUrl ? 'Generated result' : 'Source image; no result'}">` : '<span>No image available</span>'}</button>
+        <div class="body"><div class="name">${esc(g.templateName || 'Deleted template')}</div><div class="meta">${statusPill(g.status)}</div><div class="hint">${esc(g.email || (g.currentUserKind === 'user' ? 'User #' + g.userId : 'Guest'))}</div><div class="hint">${esc(PROVIDER_NAMES[g.provider] || g.provider || 'Not submitted')} · ${fmtDate(g.createdAt)} ${fmtTime(g.createdAt)}</div>${g.errorCode ? `<div class="hint" style="color:var(--danger)">${esc(g.errorCode)}</div>` : ''}</div>
+        <div class="foot"><button class="btn btn-secondary btn-sm" onclick="openCreation(${js(g.id)})">View details</button></div></article>`).join('') || '<p>No creations match these filters.</p>'}</div>
+        <div style="display:flex;gap:12px;margin-top:20px;align-items:center"><button class="btn btn-secondary" ${creationPage <= 1 ? 'disabled' : ''} onclick="creationPage--;showCreations()">Previous</button><span>Page ${creationPage} of ${Math.max(1, Math.ceil(total / 24))}</span><button class="btn btn-secondary" ${creationPage * 24 >= total ? 'disabled' : ''} onclick="creationPage++;showCreations()">Next</button></div>`;
+      gens.forEach((g) => { const image = $('creation-' + g.id); if (image) loadAuthImage(image, g.outputUrl || g.inputUrl); });
+    } catch (err) { if ($('creationList') && requestId === creationLoad) $('creationList').innerHTML = errorBox(err.message); }
+  }
+  async function openCreation(id) {
+    try {
+      const res = await api('/admin/generations/' + id), g = res.data.generation;
+      const rows = [
+        ['Generation', g.id], ['Status', g.status], ['Logged in at creation', g.actorTypeAtCreation === 'user' ? 'Yes' : g.actorTypeAtCreation === 'guest' ? 'No (guest)' : 'Unknown (not recorded for older jobs)'],
+        ['Current user', g.userId ? (g.currentUserKind === 'guest' ? 'Guest #' : 'User #') + g.userId : 'Guest'], ['Email', g.email], ['Name', g.displayName], ['Guest session', g.guestSessionId],
+        ['Wallet', g.walletId], ['Retry of', g.retryOf], ['Reserved free credits', g.reservedFree], ['Reserved purchased credits', g.reservedPurchased], ['Template', g.templateName], ['Fit zone', g.garmentType], ['Provider', PROVIDER_NAMES[g.provider] || g.provider],
+        ['Account', g.providerAccountName || (g.providerProjectId ? 'Environment key / legacy job' : null)], ['Key', g.providerKeyHint], ['Project / task ID', g.providerProjectId],
+        ['App credits', g.applicationCredits], ['Provider credits charged', g.providerCredits], ['Error code', g.errorCode], ['Failure reason', g.errorMessage],
+        ['Created', g.createdAt], ['Submitted', g.submittedAt], ['Completed', g.completedAt], ['Updated', g.updatedAt], ['Hidden reason', g.adminHiddenReason],
+      ];
+      openModal(`${modalHead('Creation details', g.templateName || '')}<div class="modal-body">
+        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-bottom:20px">${[['Source', g.inputUrl], ['Result', g.outputUrl]].map(([label, url], i) => `<div><strong>${label}</strong><div class="thumb" style="aspect-ratio:3/4">${url ? `<img id="creation-detail-${i}" alt="${label}" style="width:100%;height:100%;object-fit:contain">` : '<p>No image available</p>'}</div></div>`).join('')}</div>
+        <div class="table-wrap"><table class="table"><tbody>${rows.map(([label, value]) => `<tr><th>${label}</th><td style="overflow-wrap:anywhere;white-space:normal">${esc(value ?? '—')}</td></tr>`).join('')}</tbody></table></div>
+        <h3 style="margin-top:20px">Failed provider attempts</h3>${g.providerAttempts.length ? g.providerAttempts.map((a) => `<div class="card" style="padding:14px;margin-top:10px"><strong>${esc(PROVIDER_NAMES[a.provider] || a.provider)}</strong><div class="hint">Account: ${esc(a.accountId || 'Environment key')} · ${esc(a.at)}</div><p>${esc(a.code)}: ${esc(a.detail || 'No reason returned')}</p>${a.projectId ? `<div class="hint">Project: ${esc(a.projectId)}</div>` : ''}</div>`).join('') : '<p>No failed provider attempts recorded.</p>'}
+        </div><div class="modal-actions"><button class="btn btn-secondary" onclick="closeTopModal()">Close</button></div>`, { size: 'lg' });
+      [g.inputUrl, g.outputUrl].forEach((url, i) => { if (url) loadAuthImage($('creation-detail-' + i), url); });
+    } catch (err) { toast(err.message, 'error'); }
   }
 
   // ─── Boot ───────────────────────────────────────────────────────────────────

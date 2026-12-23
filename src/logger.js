@@ -9,7 +9,7 @@ export const logger = pino({
     paths: [
       'req.headers.authorization', 'req.headers.cookie',
       '*.password', '*.newPassword', '*.guestSecret', '*.refreshToken',
-      '*.idToken', '*.purchaseToken', '*.token',
+      '*.idToken', '*.purchaseToken', '*.token', '*.apiKey', '*.secretKey', '*.api_key_encrypted', '*.secret_key_encrypted',
     ],
     censor: '[redacted]',
   },

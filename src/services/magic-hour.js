@@ -1,3 +1,4 @@
+import { providerApiKey } from './provider-credential-context.js';
 import { config } from '../config/env.js';
 
 // Thin client for the Magic Hour REST API. Only endpoints and fields from the official
@@ -21,7 +22,7 @@ export class MagicHourError extends Error {
 }
 
 function apiKey() {
-  const key = process.env.MAGIC_HOUR_API_KEY;
+  const key = providerApiKey('magic_hour', 'MAGIC_HOUR_API_KEY');
   if (!key) throw new MagicHourError('MAGIC_HOUR_API_KEY is not set.', { code: 'not_configured' });
   return key;
 }
