@@ -884,29 +884,78 @@
     } catch { return 0; }
   }
 
+  function syncTokensFromStorage() {
+    TOKEN = localStorage.getItem('admin_token') || '';
+    REFRESH_TOKEN = localStorage.getItem('admin_refresh') || '';
+    TOKEN_EXP = parseTokenExp(TOKEN);
+  }
+
+  // Keep every open admin tab on the same rotating refresh token.
+  window.addEventListener('storage', (event) => {
+    if (event.key === 'admin_token' || event.key === 'admin_refresh') syncTokensFromStorage();
+  });
+
   let refreshPromise = null;
+  async function withRefreshLock(work) {
+    if (typeof navigator.locks?.request === 'function') {
+      return navigator.locks.request('outfit-admin-token-refresh', work);
+    }
+
+    // Fallback for browsers without the Web Locks API. The short lease self-clears
+    // after a crashed tab, while the refresh-token family protects other devices.
+    const key = 'admin_refresh_lock';
+    const owner = `${Date.now()}-${Math.random()}`;
+    while (true) {
+      let current;
+      try { current = JSON.parse(localStorage.getItem(key) || 'null'); } catch { current = null; }
+      if (!current || current.expiresAt <= Date.now()) {
+        localStorage.setItem(key, JSON.stringify({ owner, expiresAt: Date.now() + 30000 }));
+        let claimed;
+        try { claimed = JSON.parse(localStorage.getItem(key) || 'null'); } catch { claimed = null; }
+        if (claimed?.owner === owner) break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    try { return await work(); }
+    finally {
+      let current;
+      try { current = JSON.parse(localStorage.getItem(key) || 'null'); } catch { current = null; }
+      if (current?.owner === owner) localStorage.removeItem(key);
+    }
+  }
+
   function refreshAccessToken() {
     if (refreshPromise) return refreshPromise;
-    refreshPromise = (async () => {
+    const refreshUnderLock = async () => {
+      // A different tab may already have refreshed while this tab waited for the lock.
+      syncTokensFromStorage();
+      if (TOKEN_EXP > Math.floor(Date.now() / 1000) + 60) return true;
       if (!REFRESH_TOKEN) return false;
+      let res;
       try {
-        const res = await fetch(API + '/auth/refresh', {
+        res = await fetch(API + '/auth/refresh', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ refreshToken: REFRESH_TOKEN }),
         });
-        const data = await res.json();
-        if (!res.ok || !data.data?.accessToken) return false;
-        TOKEN = data.data.accessToken;
-        TOKEN_EXP = parseTokenExp(TOKEN);
-        localStorage.setItem('admin_token', TOKEN);
-        if (data.data.refreshToken) {
-          REFRESH_TOKEN = data.data.refreshToken;
-          localStorage.setItem('admin_refresh', REFRESH_TOKEN);
-        }
-        return true;
-      } catch { return false; }
-    })().finally(() => { refreshPromise = null; });
+      } catch {
+        throw new Error('Could not refresh the session. Check your connection and try again.');
+      }
+      if (res.status === 401 || res.status === 400) return false;
+      if (!res.ok) throw new Error('The server could not refresh the session. Try again shortly.');
+      const data = await res.json();
+      if (!data.data?.accessToken) throw new Error('The server returned an invalid session. Try again shortly.');
+      TOKEN = data.data.accessToken;
+      TOKEN_EXP = parseTokenExp(TOKEN);
+      localStorage.setItem('admin_token', TOKEN);
+      if (data.data.refreshToken) {
+        REFRESH_TOKEN = data.data.refreshToken;
+        localStorage.setItem('admin_refresh', REFRESH_TOKEN);
+      }
+      return true;
+    };
+    const locked = withRefreshLock(refreshUnderLock);
+    refreshPromise = locked.finally(() => { refreshPromise = null; });
     return refreshPromise;
   }
 
@@ -931,7 +980,7 @@
       },
     });
     const res = await send();
-    if (res.status === 401 || res.status === 403) {
+    if (res.status === 401) {
       // Try refresh once
       if (await refreshAccessToken()) {
         const retry = await send();
@@ -950,7 +999,7 @@
     await ensureToken();
     const send = () => fetch(API + path, { method: 'POST', headers: { 'Authorization': `Bearer ${TOKEN}` }, body: formData });
     const res = await send();
-    if (res.status === 401 || res.status === 403) {
+    if (res.status === 401) {
       if (await refreshAccessToken()) {
         const retry = await send();
         if (retry.ok) return retry.json();

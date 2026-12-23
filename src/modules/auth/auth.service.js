@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { query, withTransaction } from '../../db/index.js';
 import { config } from '../../config/env.js';
 import { createAccessToken } from '../../security/access-token.js';
@@ -25,12 +26,12 @@ export function presentUser(user) {
   };
 }
 
-async function issueUserSession(client, user, installationId = null) {
+async function issueUserSession(client, user, installationId = null, familyId = randomUUID()) {
   const refreshToken = randomToken(48);
   await client.query(
-    `INSERT INTO refresh_tokens (user_id, token_hash, installation_id, expires_at)
-     VALUES ($1, $2, $3, now() + make_interval(days => $4))`,
-    [user.id, sha256(refreshToken), installationId, config.auth.refreshTokenTtlDays],
+    `INSERT INTO refresh_tokens (user_id, token_hash, installation_id, family_id, expires_at)
+     VALUES ($1, $2, $3, $4, now() + make_interval(days => $5))`,
+    [user.id, sha256(refreshToken), installationId, familyId, config.auth.refreshTokenTtlDays],
   );
   return {
     accessToken: createAccessToken(user.id, { kind: 'user', installationId }),
@@ -224,7 +225,9 @@ export async function refreshSession(refreshToken) {
     );
     if (!stored) throw unauthorized('Session expired. Please sign in again.', 'INVALID_REFRESH_TOKEN');
     if (stored.revoked_at) {
-      await client.query('UPDATE refresh_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [stored.user_id]);
+      // Revoke only this device/browser session family. A stale refresh in another tab
+      // must not sign the user out on every other device.
+      await client.query('UPDATE refresh_tokens SET revoked_at = now() WHERE family_id = $1 AND revoked_at IS NULL', [stored.family_id]);
       return { reuseDetected: true };
     }
     if (stored.expires_at <= new Date()) throw unauthorized('Session expired. Please sign in again.', 'INVALID_REFRESH_TOKEN');
@@ -233,7 +236,7 @@ export async function refreshSession(refreshToken) {
     if (!user) throw unauthorized('Session expired. Please sign in again.', 'INVALID_REFRESH_TOKEN');
 
     await client.query('UPDATE refresh_tokens SET revoked_at = now() WHERE id = $1', [stored.id]);
-    return { ...(await issueUserSession(client, user, stored.installation_id)), user: presentUser(user) };
+    return { ...(await issueUserSession(client, user, stored.installation_id, stored.family_id)), user: presentUser(user) };
   }).then((result) => {
     if (result.reuseDetected) throw unauthorized('Session expired. Please sign in again.', 'INVALID_REFRESH_TOKEN');
     return result;
