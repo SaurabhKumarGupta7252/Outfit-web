@@ -1,3 +1,4 @@
+import { candidates, credentialHealth } from './provider-accounts.js';
 import * as magicHour from './magic-hour.js';
 import * as youcam from './youcam.js';
 import { getSetting } from './settings.js';
@@ -55,6 +56,8 @@ const magicHourProvider = {
         failure: {
           code: 'PROVIDER_ERROR',
           detail: `${code} ${project.error?.message || ''}`.trim(),
+          providerErrorCode: code,
+          retryNextKey: Boolean(credentialHealth({ code })),
           fallback: !contentCodes.has(code),
         },
       };
@@ -110,6 +113,8 @@ const youcamProvider = {
         failure: {
           code: contentCodes.has(task.error) ? 'PROVIDER_REJECTED' : 'PROVIDER_ERROR',
           detail: `${task.error || ''} ${task.errorMessage || ''}`.trim(),
+          providerErrorCode: task.error,
+          retryNextKey: Boolean(credentialHealth({ code: task.error })),
           fallback: !contentCodes.has(task.error),
         },
       };
@@ -150,11 +155,27 @@ export function routingOrder(routing) {
 /** Configured providers for a new attempt, in order, given the setting. */
 export async function providerPlan() {
   const routing = await getSetting('generation_provider');
-  return routingOrder(routing).filter(isConfigured);
+  const order = routingOrder(routing);
+  const available = await Promise.all(order.map(async (id) => (await candidates(id)).length > 0));
+  return order.filter((id, index) => available[index]);
 }
 
 /** The next provider for a generation, skipping those already tried, or null. */
 export async function nextProvider(attempts = []) {
   const tried = new Set(attempts.map((attempt) => attempt.provider));
   return (await providerPlan()).find((id) => !tried.has(id)) || null;
+}
+
+/** Key failover is allowed only after a definite credential rejection. Other failures
+ * exhaust that provider for this generation, preventing duplicate uncertain submissions. */
+export async function nextProviderAccount(attempts = []) {
+  const routing = await getSetting('generation_provider');
+  for (const provider of routingOrder(routing)) {
+    const tried = attempts.filter((a) => a.provider === provider);
+    if (tried.some((a) => !a.retryNextKey)) continue;
+    const available = await candidates(provider);
+    const next = available.find((a) => !tried.some((t) => (t.accountId || null) === a.id));
+    if (next) return next;
+  }
+  return null;
 }

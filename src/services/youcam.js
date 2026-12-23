@@ -1,3 +1,4 @@
+import { providerApiKey } from './provider-credential-context.js';
 import { config } from '../config/env.js';
 
 // Thin client for the YouCam (Perfect Corp) AI Clothes API, v2.0 with Bearer API keys.
@@ -22,7 +23,7 @@ export class YouCamError extends Error {
 }
 
 function apiKey() {
-  const key = process.env.YOUCAM_API_KEY;
+  const key = providerApiKey('youcam', 'YOUCAM_API_KEY');
   if (!key) throw new YouCamError('YOUCAM_API_KEY is not set.', { code: 'not_configured' });
   return key;
 }
@@ -118,7 +119,8 @@ export async function getClothesTask(id) {
 // Remaining units: GET /s2s/v1.0/client/credit -> results[].{type, amount_dec, expiry}.
 export async function getCredits() {
   const json = await request('GET', '/s2s/v1.0/client/credit', null, { raw: true });
-  const entries = (Array.isArray(json?.results) ? json.results : []).map((r) => ({
+  if (!Array.isArray(json?.results)) throw new YouCamError('Invalid credit response.', { code: 'bad_credit_response' });
+  const entries = json.results.map((r) => ({
     type: r.type,
     amount: Number(r.amount_dec ?? r.amount ?? 0),
     expiresAt: r.expiry ? new Date(r.expiry).toISOString() : null,

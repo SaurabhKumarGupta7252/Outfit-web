@@ -1,7 +1,8 @@
+import { useCredential, markAccountFailure, credentialHealth } from '../../services/provider-accounts.js';
 import { query } from '../../db/index.js';
 import { config } from '../../config/env.js';
 import { logger } from '../../logger.js';
-import { getProvider, nextProvider } from '../../services/generation-providers.js';
+import { getProvider, nextProviderAccount } from '../../services/generation-providers.js';
 import { providerGarmentType } from './garment-type.js';
 import { remoteGarmentPath } from './garment-source.js';
 import { getSetting } from '../../services/settings.js';
@@ -46,9 +47,11 @@ function requireType(buffer, label) {
   return type;
 }
 
-function attemptRecord(provider, failure, projectId = null) {
+function attemptRecord(provider, failure, projectId = null, accountId = null, retryNextKey = false) {
   return {
     provider,
+    accountId,
+    retryNextKey,
     projectId,
     code: failure?.code ?? null,
     detail: failure?.detail ? String(failure.detail).slice(0, 300) : null,
@@ -59,9 +62,10 @@ function attemptRecord(provider, failure, projectId = null) {
 async function recordAttempt(id, attempt) {
   await query(
     `UPDATE generations SET provider_attempts = provider_attempts || $2::jsonb,
-            provider = CASE WHEN provider_project_id IS NULL THEN $3 ELSE provider END, updated_at = now()
+            provider = CASE WHEN provider_project_id IS NULL THEN $3 ELSE provider END,
+            provider_account_id = CASE WHEN provider_project_id IS NULL THEN $4 ELSE provider_account_id END, updated_at = now()
       WHERE id = $1`,
-    [id, JSON.stringify([attempt]), attempt.provider],
+    [id, JSON.stringify([attempt]), attempt.provider, attempt.accountId || null],
   );
 }
 
@@ -76,7 +80,8 @@ async function submit(id) {
   if (!generation) return;
 
   const attempts = Array.isArray(generation.provider_attempts) ? [...generation.provider_attempts] : [];
-  let providerId = await nextProvider(attempts);
+  let selection = await nextProviderAccount(attempts);
+  let providerId = selection?.provider;
   if (!providerId) {
     const last = attempts.at(-1);
     await refund(id, last?.code || 'PROVIDER_UNAVAILABLE', last?.detail || 'No generation provider is available.');
@@ -118,25 +123,28 @@ async function submit(id) {
     const provider = getProvider(providerId);
     let project;
     try {
-      project = await provider.submit(inputs);
+      project = await useCredential(providerId, selection.id, () => provider.submit(inputs));
     } catch (error) {
-      // A create call is never repeated on the same provider. If it may have been accepted
+      // A create call is never repeated on the same key. If it may have been accepted
       // (timeout, dropped connection, 5xx) the job name lets it be found in that dashboard.
       const failure = provider.failure(error);
-      const attempt = attemptRecord(providerId, failure);
+      const retryNextKey = Boolean(credentialHealth(error)) && !error.uncertain;
+      await markAccountFailure(selection.id, error);
+      const attempt = attemptRecord(providerId, failure, null, selection.id, retryNextKey);
       attempts.push(attempt);
       await recordAttempt(id, attempt);
       if (['PROVIDER_SUBMIT_UNCERTAIN', 'PROVIDER_UNAVAILABLE'].includes(failure.code)) {
         logger.error({ generationId: id, provider: providerId, code: failure.code, status: error.status, providerCode: error.code },
           'Generation provider submission problem needs attention');
       }
-      const next = failure.fallback ? await nextProvider(attempts) : null;
+      const next = failure.fallback ? await nextProviderAccount(attempts) : null;
       if (!next) {
         await refund(id, failure.code, `${providerId}: ${failure.detail}`);
         return;
       }
       logger.warn({ generationId: id, from: providerId, to: next, code: failure.code }, 'Switching generation provider');
-      providerId = next;
+      selection = next;
+      providerId = next.provider;
       continue;
     }
 
@@ -144,13 +152,14 @@ async function submit(id) {
       await query(
         `UPDATE generations
             SET status = 'SUBMITTED', provider = $2, provider_project_id = $3, provider_credits = $4,
-                submitted_at = now(), updated_at = now(), poll_locked_until = NULL
+                provider_account_id = $5, submitted_at = now(), updated_at = now(), poll_locked_until = NULL
           WHERE id = $1`,
-        [id, providerId, project.id, project.creditsCharged],
+        [id, providerId, project.id, project.creditsCharged, selection.id],
       );
     } catch (error) {
       logger.error({ generationId: id, provider: providerId, providerProjectId: project.id, err: error }, 'Could not store provider project id');
     }
+    if (selection.id) await query('UPDATE provider_accounts SET last_used_at = now() WHERE id = $1', [selection.id]);
     return;
   }
 }
@@ -158,9 +167,10 @@ async function submit(id) {
 // Sends a submitted generation back to RESERVED for the next provider, or refunds it when
 // no provider is left. Returns once the row has moved on either way.
 async function failOver(generation, failure) {
-  const attempt = attemptRecord(generation.provider, failure, generation.provider_project_id);
+  if (failure.retryNextKey) await markAccountFailure(generation.provider_account_id, { code: failure.providerErrorCode });
+  const attempt = attemptRecord(generation.provider, failure, generation.provider_project_id, generation.provider_account_id, failure.retryNextKey || false);
   const attempts = [...(generation.provider_attempts || []), attempt];
-  const next = failure.fallback ? await nextProvider(attempts) : null;
+  const next = failure.fallback ? await nextProviderAccount(attempts) : null;
   if (!next) {
     await recordAttempt(generation.id, attempt);
     await refund(generation.id, failure.code, `${generation.provider}: ${failure.detail}`);
@@ -169,7 +179,7 @@ async function failOver(generation, failure) {
 
   const { rowCount } = await query(
     `UPDATE generations
-        SET status = 'RESERVED', provider_project_id = NULL, provider_credits = NULL, submitted_at = NULL,
+        SET status = 'RESERVED', provider_account_id = NULL, provider_project_id = NULL, provider_credits = NULL, submitted_at = NULL,
             provider_attempts = provider_attempts || $2::jsonb, updated_at = now(), poll_locked_until = NULL
       WHERE id = $1 AND status IN ('SUBMITTED', 'PROCESSING')`,
     [generation.id, JSON.stringify([attempt])],
@@ -211,7 +221,7 @@ async function poll(generation, timeoutMinutes) {
 
   let project;
   try {
-    project = await provider.status(generation.provider_project_id);
+    project = await useCredential(generation.provider, generation.provider_account_id, () => provider.status(generation.provider_project_id));
   } catch (error) {
     logger.warn({ generationId: generation.id, provider: generation.provider, providerCode: error.code }, 'Provider status check failed');
     if (timedOut) await failOver(generation, { code: 'PROVIDER_TIMEOUT', detail: 'Status could not be read before the time limit.', fallback: true });

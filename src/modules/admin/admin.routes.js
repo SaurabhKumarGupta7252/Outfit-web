@@ -1,3 +1,5 @@
+import { providerAccountsRouter } from './provider-accounts.routes.js';
+import { accountInventory, candidates, useCredential } from '../../services/provider-accounts.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { config } from '../../config/env.js';
@@ -19,7 +21,7 @@ import { bulkUploadTemplates, getCategoryTree, getTemplatesForCategory, uploadTe
 import { destroyStored, fetchImageBytes, storeBuffer } from '../images/images.service.js';
 import { hashPassword } from '../../security/password.js';
 import { getSetting } from '../../services/settings.js';
-import { isConfigured, providerIds, providerLabels, routingOrder } from '../../services/generation-providers.js';
+import { providerIds, providerLabels, routingOrder } from '../../services/generation-providers.js';
 import { createNotification, sendNotification, deleteNotification, presentNotification } from '../notifications/notifications.service.js';
 import { hasGenerationGarment } from '../generations/garment-source.js';
 
@@ -73,6 +75,7 @@ async function run(statement, params) {
 
 const adminRouter = Router();
 adminRouter.use(requireAdmin);
+adminRouter.use('/provider-accounts', providerAccountsRouter);
 
 // ─── Credit plans (Google Play in-app products) and purchases ────────────────
 const uuidParams = z.object({ id: z.string().uuid() });
@@ -538,43 +541,55 @@ adminRouter.delete('/generations/:id', validate({
 
 const generationsQuery = z.object({
   ...paginationQuery,
+  provider: z.enum(['magic_hour', 'youcam']).optional(),
   status: z.enum(['PENDING', 'RESERVED', 'SUBMITTED', 'PROCESSING', 'COMPLETED', 'FAILED', 'REFUNDED']).optional(),
 });
-
+const generationAdminSelect = `SELECT g.*, u.email, u.display_name, u.kind AS current_user_kind, t.name AS template_name,
+  pa.account_name AS provider_account_name, pa.key_hint
+  FROM generations g LEFT JOIN users u ON u.id = g.user_id
+  LEFT JOIN templates t ON t.id = g.template_id
+  LEFT JOIN provider_accounts pa ON pa.id = g.provider_account_id`;
+function presentAdminGeneration(row) {
+  return {
+    id: row.id, status: row.status, userId: row.user_id, email: row.email,
+    displayName: row.display_name, currentUserKind: row.current_user_kind, guestSessionId: row.guest_session_id,
+    walletId: row.wallet_id, retryOf: row.retry_of, reservedFree: row.reserved_free, reservedPurchased: row.reserved_purchased,
+    actorTypeAtCreation: row.actor_type_at_creation || 'unknown',
+    templateId: row.template_id, templateName: row.template_name,
+    applicationCredits: row.application_credits, provider: row.provider,
+    providerAccountId: row.provider_account_id, providerAccountName: row.provider_account_name,
+    providerKeyHint: row.key_hint, providerProjectId: row.provider_project_id,
+    providerCredits: row.provider_credits, providerAttempts: row.provider_attempts || [],
+    errorCode: row.error_code, errorMessage: row.error_message,
+    uploadedImageId: row.uploaded_image_id, outputImageId: row.output_image_id,
+    inputUrl: row.uploaded_image_id ? `/api/v1/admin/images/${row.uploaded_image_id}/content` : null,
+    outputUrl: row.output_image_id ? `/api/v1/admin/images/${row.output_image_id}/content` : null,
+    garmentType: row.garment_type, adminHidden: row.admin_hidden, adminHiddenReason: row.admin_hidden_reason,
+    createdAt: row.created_at, submittedAt: row.submitted_at, completedAt: row.completed_at,
+    updatedAt: row.updated_at,
+  };
+}
 adminRouter.get('/generations', validate({ query: generationsQuery }), async (req, res) => {
-  const { status, ...page } = req.valid.query;
-  const params = status ? [status] : [];
-  const filter = status ? 'WHERE g.status = $1' : '';
+  const { status, provider, ...page } = req.valid.query;
+  const params = [];
+  const clauses = [];
+  if (status) { params.push(status); clauses.push(`g.status = $${params.length}`); }
+  if (provider) {
+    params.push(provider);
+    clauses.push(`(g.provider = $${params.length} OR EXISTS (SELECT 1 FROM jsonb_array_elements(g.provider_attempts) a WHERE a->>'provider' = $${params.length}))`);
+  }
+  const filter = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
   const [list, count] = await Promise.all([
-    query(
-      `SELECT g.*, u.email, t.name AS template_name FROM generations g
-         LEFT JOIN users u ON u.id = g.user_id JOIN templates t ON t.id = g.template_id
-        ${filter} ORDER BY g.created_at DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
-      [...params, page.limit, offsetOf(page)],
-    ),
+    query(`${generationAdminSelect} ${filter} ORDER BY g.created_at DESC, g.id DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+      [...params, page.limit, offsetOf(page)]),
     query(`SELECT count(*)::int AS total FROM generations g ${filter}`, params),
   ]);
-  ok(res, {
-    generations: list.rows.map((row) => ({
-      id: row.id,
-      status: row.status,
-      userId: row.user_id,
-      email: row.email,
-      guestSessionId: row.guest_session_id,
-      templateId: row.template_id,
-      templateName: row.template_name,
-      applicationCredits: row.application_credits,
-      provider: row.provider,
-      providerProjectId: row.provider_project_id,
-      providerCredits: row.provider_credits,
-      providerAttempts: row.provider_attempts || [],
-      errorCode: row.error_code,
-      errorMessage: row.error_message,
-      createdAt: row.created_at,
-      submittedAt: row.submitted_at,
-      completedAt: row.completed_at,
-    })),
-  }, { meta: pageMeta(page, count.rows[0].total) });
+  ok(res, { generations: list.rows.map(presentAdminGeneration) }, { meta: pageMeta(page, count.rows[0].total) });
+});
+adminRouter.get('/generations/:id', validate({ params: idParams }), async (req, res) => {
+  const { rows: [row] } = await query(`${generationAdminSelect} WHERE g.id = $1`, [req.valid.params.id]);
+  if (!row) throw notFound('Generation not found.');
+  ok(res, { generation: presentAdminGeneration(row) });
 });
 
 // ─── Images (admin proxy — bypasses ownership check) ─────────────────────────
@@ -673,7 +688,9 @@ adminRouter.post('/skip-unclaimed', async (_req, res) => {
 adminRouter.get('/magic-hour-account', async (_req, res) => {
   try {
     const { getAccount } = await import('../../services/magic-hour.js');
-    const account = await getAccount();
+    const active = (await candidates('magic_hour'))[0];
+    if (!active) throw badRequest('No eligible Magic Hour key. Manage accounts in Provider API keys.');
+    const account = await useCredential('magic_hour', active.id, getAccount);
     ok(res, { account });
   } catch (err) {
     ok(res, { error: err.message, code: err.code || 'magic_hour_error' });
@@ -683,7 +700,9 @@ adminRouter.get('/magic-hour-account', async (_req, res) => {
 adminRouter.get('/youcam-account', async (_req, res) => {
   try {
     const { getCredits } = await import('../../services/youcam.js');
-    ok(res, { account: await getCredits() });
+    const active = (await candidates('youcam'))[0];
+    if (!active) throw badRequest('No eligible YouCam key. Manage accounts in Provider API keys.');
+    ok(res, { account: await useCredential('youcam', active.id, getCredits) });
   } catch (err) {
     ok(res, { error: err.message, code: err.code || 'youcam_error' });
   }
@@ -694,10 +713,12 @@ adminRouter.get('/youcam-account', async (_req, res) => {
 // Which providers have an API key, and the order the current routing would use.
 adminRouter.get('/generation-providers', async (_req, res) => {
   const routing = await getSetting('generation_provider');
+  const inventory = await accountInventory();
+  const configured = (id) => inventory.some((p) => p.provider === id && (p.activeAccountId || p.environmentFallback));
   ok(res, {
-    providers: providerIds.map((id) => ({ id, name: providerLabels[id], configured: isConfigured(id) })),
+    providers: providerIds.map((id) => ({ id, name: providerLabels[id], configured: configured(id) })),
     routing,
-    effectiveOrder: routingOrder(routing).filter(isConfigured),
+    effectiveOrder: routingOrder(routing).filter(configured),
   });
 });
 
