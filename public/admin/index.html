@@ -2658,6 +2658,36 @@
       title: 'Free-credit limit per network', text: 'How many devices on the same network (IP) can claim free credits in 24 hours. Stops credit farming.' },
   ];
   let settingsCache = null;
+  let settingsGroup = 'providers';
+  const SETTINGS_GROUPS = [
+    { id: 'providers', label: 'AI providers', description: 'Provider accounts, balances and generation routing.' },
+    { id: 'credits', label: 'Credits & rewards', description: 'Generation pricing, free credits, grants and ads.' },
+    { id: 'support', label: 'Support', description: 'Contact options shown in the app.' },
+    { id: 'app', label: 'App controls', description: 'Version requirements and maintenance mode.' },
+  ];
+
+  function selectSettingsGroup(id) {
+    const group = SETTINGS_GROUPS.find((g) => g.id === id);
+    if (!group) return;
+    settingsGroup = id;
+    document.querySelectorAll('#settingsWrap [data-settings-group]').forEach((section) => {
+      section.hidden = section.dataset.settingsGroup !== id;
+    });
+    document.querySelectorAll('#settingsWrap [data-settings-tab]').forEach((button) => {
+      const selected = button.dataset.settingsTab === id;
+      button.classList.toggle('btn-primary', selected);
+      button.classList.toggle('btn-secondary', !selected);
+      button.setAttribute('aria-pressed', String(selected));
+    });
+    if ($('settingsGroupDescription')) $('settingsGroupDescription').textContent = group.description;
+  }
+
+  async function saveSupportSettings(button) {
+    const value = { whatsappEnabled: $('setWhatsappEnabled').checked, whatsappNumber: $('setWhatsappNumber').value.trim() };
+    await busy(button, async () => {
+      if (await saveSetting('support', value)) settingsCache.support = value;
+    });
+  }
 
   async function showSettings() {
     setActiveNav('navSettings');
@@ -2677,7 +2707,12 @@
     if (!$('settingsWrap')) return;
 
     $('settingsWrap').innerHTML = `
-      <section class="card setting" style="grid-template-columns:1fr" id="mhAccountCard">
+      <div role="group" aria-label="Settings categories" style="display:flex;gap:8px;flex-wrap:wrap">
+        ${SETTINGS_GROUPS.map((group) => `<button type="button" class="btn btn-secondary btn-sm" data-settings-tab="${group.id}" aria-pressed="false" onclick="selectSettingsGroup(${js(group.id)})">${esc(group.label)}</button>`).join('')}
+      </div>
+      <p class="hint" id="settingsGroupDescription" style="margin:0"></p>
+      <div data-settings-group="providers"><button class="btn btn-secondary btn-sm" onclick="go('providerAccounts')">Manage provider API keys</button></div>
+      <section class="card setting" style="grid-template-columns:1fr" id="mhAccountCard" data-settings-group="providers">
         <div style="display:flex;gap:14px;align-items:flex-start">
           <span class="well" style="width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--gold-soft);color:var(--gold-ink);flex:none">${ic('sparkle')}</span>
           <div style="flex:1">
@@ -2689,7 +2724,7 @@
         <div id="mhAccountBody">${skeletonLines(2)}</div>
       </section>
 
-      <section class="card setting" style="grid-template-columns:1fr" id="ycAccountCard">
+      <section class="card setting" style="grid-template-columns:1fr" id="ycAccountCard" data-settings-group="providers">
         <div style="display:flex;gap:14px;align-items:flex-start">
           <span class="well" style="width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--gold-soft);color:var(--gold-ink);flex:none">${ic('sparkle')}</span>
           <div style="flex:1"><h3>YouCam Account</h3><p>Units left on the YouCam API — 2 units per outfit generation.</p></div>
@@ -2698,7 +2733,7 @@
         <div id="ycAccountBody">${skeletonLines(2)}</div>
       </section>
 
-      <section class="card setting" style="grid-template-columns:1fr" id="providerCard">
+      <section class="card setting" style="grid-template-columns:1fr" id="providerCard" data-settings-group="providers">
         <div style="display:flex;gap:14px;align-items:flex-start">
           <span class="well" style="width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent);flex:none">${ic('sparkle')}</span>
           <div style="flex:1">
@@ -2710,7 +2745,7 @@
       </section>
 
       ${SETTING_FIELDS.map((f) => `
-        <section class="card setting">
+        <section class="card setting" data-settings-group="credits">
           <div style="display:flex;gap:14px;align-items:flex-start">
             <span class="well" style="width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent);flex:none">${ic(f.icon)}</span>
             <div><h3>${f.title}<span class="dirty-dot" id="${f.id}Dirty" hidden title="Unsaved change"></span></h3><p>${f.text}</p></div>
@@ -2726,14 +2761,14 @@
           </form>
         </section>`).join('')}
 
-      <section class="card setting" id="unclaimedCard" style="grid-template-columns:1fr">
+      <section class="card setting" id="unclaimedCard" data-settings-group="credits" style="grid-template-columns:1fr">
         <div style="display:flex;gap:14px;align-items:flex-start">
           <span class="well" style="width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--gold-soft);color:var(--gold-ink);flex:none">${ic('coins')}</span>
           <div><h3>Existing unclaimed installations</h3><p>Installations that never received their free credits. Decide whether to grant them now or only reward new installs.</p></div>
         </div>
         <div id="unclaimedBody">${skeletonLines(2)}</div>
       </section>
-      <section class="card setting" style="grid-template-columns:1fr">
+      <section class="card setting" style="grid-template-columns:1fr" data-settings-group="app">
         <div style="display:flex;gap:14px;align-items:flex-start">
           <span class="well" style="width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent);flex:none">${ic('upload')}</span>
           <div><h3>App version control</h3><p>Force update when below <em>Min version</em>; soft update prompt when below <em>Latest version</em>.</p></div>
@@ -2749,7 +2784,7 @@
         </form>
       </section>
 
-      <section class="card setting" style="grid-template-columns:1fr">
+      <section class="card setting" style="grid-template-columns:1fr" data-settings-group="credits">
         <div style="display:flex;gap:14px;align-items:flex-start">
           <span class="well" style="width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--gold-soft);color:var(--gold-ink);flex:none">${ic('coins')}</span>
           <div><h3>Ads</h3><p>When off, the app loads no banner, interstitial or rewarded ads and <em>/wallet/ad-reward</em> is refused. Keep this off on production until the production AdMob setup is live.</p></div>
@@ -2761,7 +2796,7 @@
         </form>
       </section>
 
-      <section class="card setting" style="grid-template-columns:1fr">
+      <section class="card setting" style="grid-template-columns:1fr" data-settings-group="app">
         <div style="display:flex;gap:14px;align-items:flex-start">
           <span class="well" style="width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--danger-bg);color:var(--danger);flex:none">${ic('alert')}</span>
           <div><h3>Maintenance mode</h3><p>When enabled, all API requests return 503. The admin panel stays accessible.</p></div>
@@ -2772,7 +2807,22 @@
           <button type="submit" class="btn btn-primary btn-sm">Save</button>
         </form>
       </section>
+      <section class="card setting" style="grid-template-columns:1fr" data-settings-group="support">
+        <div><h3>WhatsApp chat support</h3><p>Offer a quick support chat. The app shows “Chat only · Usually replies within 1–2 hours”. Email support remains available.</p></div>
+        <form onsubmit="event.preventDefault(); saveSupportSettings(event.submitter)">
+          <div style="display:flex;gap:10px;align-items:center;margin-bottom:16px">
+            <label class="toggle"><input type="checkbox" id="setWhatsappEnabled" aria-label="Enable WhatsApp chat support" ${settingsCache.support?.whatsappEnabled ? 'checked' : ''}><span class="track"></span></label>
+            <label for="setWhatsappEnabled">Show WhatsApp in the app</label>
+          </div>
+          <div class="field"><label for="setWhatsappNumber">WhatsApp number (including country code)</label>
+            <input type="tel" id="setWhatsappNumber" maxlength="40" autocomplete="off" value="${esc(settingsCache.support?.whatsappNumber || '')}" placeholder="e.g. +1 202 555 0123" aria-describedby="whatsappNumberHelp">
+            <p id="whatsappNumberHelp" class="hint">Use an active WhatsApp number. Spaces, brackets and dashes are accepted. Leave disabled until you are ready to receive chats.</p>
+          </div>
+          <button type="submit" class="btn btn-primary btn-sm">Save support settings</button>
+        </form>
+      </section>
     `;
+    selectSettingsGroup(settingsGroup);
     loadUnclaimedPreview();
     loadMagicHourAccount();
     loadProviderRouting();
@@ -4675,7 +4725,7 @@
       const res = await api('/admin/provider-accounts');
       if (!$('providerAccountList') || requestId !== providerAccountLoad) return;
       providerAccountGroups = res.data.providers;
-      $('providerAccountList').innerHTML = `<p class="hint">Balances are snapshots from the provider; use Refresh to check current credits. After a top-up, refresh the exhausted key to make it eligible again. <button class="btn btn-secondary btn-sm" onclick="go('settings')">Provider routing</button> <button class="btn btn-secondary btn-sm" onclick="showProviderAccounts()">Reload account states</button></p>` + providerAccountGroups.map((group) => `
+      $('providerAccountList').innerHTML = `<p class="hint">Balances are snapshots from the provider; use Refresh to check current credits. After a top-up, refresh the exhausted key to make it eligible again. <button class="btn btn-secondary btn-sm" onclick="settingsGroup='providers';go('settings')">Provider routing</button> <button class="btn btn-secondary btn-sm" onclick="showProviderAccounts()">Reload account states</button></p>` + providerAccountGroups.map((group) => `
         <section class="card" style="margin-top:20px">
           <div class="card-head"><div><h2>${esc(PROVIDER_NAMES[group.provider])}</h2><div class="hint">${group.environmentFallback ? 'Environment key active. Adding your first account switches this provider to managed keys.' : group.activeAccountId ? 'Active key highlighted below. Lower priority numbers are tried first.' : 'No eligible key. New jobs cannot use this provider.'}</div></div>
           <button class="btn btn-primary" onclick="editProviderAccount(${js(group.provider)})">Add API key</button></div>

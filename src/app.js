@@ -20,6 +20,7 @@ import imagesRouter from './modules/images/images.routes.js';
 import profileRouter from './modules/profile/profile.routes.js';
 import { myReportsRouter } from './modules/reports/reports.routes.js';
 import storeRouter from './modules/store/store.routes.js';
+import supportRouter from './modules/support/support.routes.js';
 import templateImagesRouter from './modules/template-images/template-images.routes.js';
 import templatesRouter from './modules/templates/templates.routes.js';
 import usersRouter from './modules/users/users.routes.js';
@@ -101,6 +102,7 @@ export function createApp() {
   api.use('/template-images', templateImagesRouter);
   api.use('/home', homeRouter);
   api.use('/store', storeRouter);
+  api.use('/support', supportRouter);
   api.use('/profile', profileRouter);
   api.use('/images', imagesRouter);
   api.use('/generations', generationsRouter);

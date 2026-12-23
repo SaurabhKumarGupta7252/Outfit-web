@@ -1,8 +1,10 @@
 import { config } from '../config/env.js';
 import { query } from '../db/index.js';
+import { supportDefaults } from './support-settings.js';
 
 // Business settings live in app_settings so they can change without a deploy.
 const defaults = {
+  support: supportDefaults,
   free_credits: { amount: 25 },
   generation_cost: { credits: 2 },
   free_grant_limits: { maxGrantsPerIpPerDay: 3 },

@@ -21,6 +21,7 @@ import { bulkUploadTemplates, getCategoryTree, getTemplatesForCategory, uploadTe
 import { destroyStored, fetchImageBytes, storeBuffer } from '../images/images.service.js';
 import { hashPassword } from '../../security/password.js';
 import { getSetting } from '../../services/settings.js';
+import { supportDefaults, supportSettingsSchema } from '../../services/support-settings.js';
 import { providerIds, providerLabels, routingOrder } from '../../services/generation-providers.js';
 import { createNotification, sendNotification, deleteNotification, presentNotification } from '../notifications/notifications.service.js';
 import { hasGenerationGarment } from '../generations/garment-source.js';
@@ -725,6 +726,7 @@ adminRouter.get('/generation-providers', async (_req, res) => {
 // ─── Settings ────────────────────────────────────────────────────────────────
 
 const EDITABLE_SETTINGS = {
+  support: supportSettingsSchema,
   free_credits: z.object({ amount: z.number().int().min(0).max(100000) }),
   generation_cost: z.object({ credits: z.number().int().min(1).max(10000) }),
   free_grant_limits: z.object({ maxGrantsPerIpPerDay: z.number().int().min(0).max(1000) }),
@@ -749,6 +751,7 @@ adminRouter.get('/settings', async (_req, res) => {
   const { rows } = await query('SELECT setting_key, setting_value FROM app_settings');
   const stored = Object.fromEntries(rows.map((r) => [r.setting_key, r.setting_value]));
   const defaults = {
+    support: supportDefaults,
     free_credits: { amount: 25 }, generation_cost: { credits: 2 }, free_grant_limits: { maxGrantsPerIpPerDay: 3 },
     app_version: { minVersion: '1.0.0', latestVersion: '1.0.0' },
     maintenance: { enabled: false, message: 'We are upgrading. Back shortly.' },
