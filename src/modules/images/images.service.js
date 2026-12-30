@@ -49,7 +49,14 @@ export async function destroyStored(publicId) {
   }
 }
 
-// owner = { userId, guestSessionId, installationId }
+// A guest token's userId identifies a shadow account for billing. Media stays
+// session-owned until fn_merge_guest_into_user transfers it at sign-in.
+export function mediaOwner(auth) {
+  return auth.kind === 'guest'
+    ? { userId: null, guestSessionId: auth.guestSessionId }
+    : { userId: auth.userId, guestSessionId: null };
+}
+
 export async function saveImage(buffer, owner, kind, mime) {
   const stored = await storeBuffer(buffer, kind);
   try {
@@ -69,15 +76,22 @@ export async function saveImage(buffer, owner, kind, mime) {
 export async function createUpload(auth, file) {
   const type = sniffImageType(file.buffer);
   if (!type) throw new AppError(400, 'UNSUPPORTED_IMAGE', 'The file is not a valid JPEG, PNG or WebP image.');
-  return saveImage(file.buffer, auth, 'upload', type.mime);
+  return saveImage(file.buffer, { ...mediaOwner(auth), installationId: auth.installationId }, 'upload', type.mime);
 }
 
 // A user owns rows with their user_id. A guest owns rows of their session that have not
 // been moved to an account.
 export function ownerClause(auth, alias, paramIndex) {
-  return auth.kind === 'user'
-    ? { sql: `${alias}.user_id = $${paramIndex}`, value: auth.userId }
-    : { sql: `${alias}.guest_session_id = $${paramIndex} AND ${alias}.user_id IS NULL`, value: auth.guestSessionId };
+  const param = `$${paramIndex}`;
+  if (auth.kind === 'user') return { sql: `${alias}.user_id = ${param}`, value: auth.userId };
+  // Older uploads were stored against the session's shadow user alone.
+  // Resolve it from the verified session, never from a client-supplied user ID.
+  return {
+    sql: `EXISTS (SELECT 1 FROM guest_sessions gs WHERE gs.id = ${param} AND gs.status = 'active')
+      AND ((${alias}.guest_session_id = ${param} AND ${alias}.user_id IS NULL)
+        OR ${alias}.user_id = (SELECT u.id FROM users u WHERE u.kind = 'guest' AND u.guest_session_id = ${param}))`,
+    value: auth.guestSessionId,
+  };
 }
 
 export async function findOwnedImage(auth, imageId) {

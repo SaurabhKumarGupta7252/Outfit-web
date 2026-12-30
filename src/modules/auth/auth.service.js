@@ -123,6 +123,17 @@ async function linkGuest(client, userId, guest, ip) {
 
   const { rows } = await client.query('SELECT fn_merge_guest_into_user($1, $2) AS result', [session.id, userId]);
   const result = rows[0].result;
+  if (result.status === 'linked') {
+    // The merge function only transfers session-owned media. Include historical
+    // rows written with the guest shadow ID in the same transaction.
+    for (const table of ['images', 'generations']) {
+      await client.query(
+        `UPDATE ${table} m SET user_id = $2, guest_session_id = $1
+           FROM users u WHERE m.user_id = u.id AND u.kind = 'guest' AND u.guest_session_id = $1`,
+        [session.id, userId],
+      );
+    }
+  }
   return {
     status: result.status === 'linked' ? 'LINKED' : 'ALREADY_LINKED',
     transferredCredits: result.transferred,

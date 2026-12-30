@@ -159,6 +159,11 @@ test('managed credentials, worker failover, history and admin authorization', { 
     assert.equal((await patched.json()).data.account.enabled, false);
     assert.equal((await originalFetch(`${base}/provider-accounts/${httpId}`, { method: 'DELETE', headers })).status, 200);
     assert.equal((await originalFetch(`${base}/provider-accounts/no-id/refresh`, { method: 'POST', headers })).status, 400);
+    await accounts.updateAccount(empty.id, { enabled: false });
+    const funded = await accounts.createAccount({ provider: 'youcam', apiKey: 'guest-funded', priority: 0 });
+    pollState = 'complete';
+    await verifyGuestFlow({ api: base.slice(0, -6), request: originalFetch, query, bytes, template, runWorkerOnce,
+      exhaust: () => accounts.updateAccount(funded.id, { apiKey: 'guest-empty' }) });
   } finally {
     if (server) await new Promise((resolve) => server.close(resolve));
     globalThis.fetch = originalFetch;
@@ -166,3 +171,81 @@ test('managed credentials, worker failover, history and admin authorization', { 
     await pool.end();
   }
 });
+
+async function verifyGuestFlow({ api, request, query, bytes, template, runWorkerOnce, exhaust }) {
+  async function call(path, token, body, expected = 200, key = randomUUID()) {
+    const headers = { 'Idempotency-Key': key };
+    if (token) headers.authorization = 'Bearer ' + token;
+    if (body && !(body instanceof FormData)) {
+      headers['content-type'] = 'application/json';
+      body = JSON.stringify(body);
+    }
+    const method = body ? 'POST' : 'GET';
+    const response = await request(api + path, { method, headers, body });
+    console.log(method, path, response.status);
+    if (path.endsWith('/content') && response.ok) {
+      assert.deepEqual(Buffer.from(await response.arrayBuffer()), bytes);
+      return;
+    }
+    const result = await response.json();
+    assert.equal(response.status, expected, JSON.stringify(result.error));
+    return result.data ?? result.error;
+  }
+  const device = () => ({ installationUuid: randomUUID(), guestSecret: randomUUID() });
+  const guest = device();
+  const { accessToken: token, guest: session } = await call('/auth/guest', null, guest);
+  await query('UPDATE wallets SET free_balance=10 WHERE guest_session_id=$1', [session.id]);
+  await call('/auth/me', token);
+  await call('/wallet', token);
+  await call('/categories', token);
+  await call('/templates', token);
+  await call('/templates/' + template.id, token);
+  const form = new FormData();
+  form.append('image', new Blob([bytes], { type: 'image/jpeg' }), 'photo.jpg');
+  const { image } = await call('/images/upload', token, form, 201);
+  const data = { templateId: template.id, imageId: image.id, garmentType: 'auto' };
+  const key = randomUUID();
+  const start = await call('/generations', token, data, 202, key);
+  const id = start.generation.id;
+  assert.equal((await call('/generations', token, data, 200, key)).generation.id, id);
+  await call('/images/' + image.id, token);
+  await call('/images', token);
+  async function waitFor(job, status) {
+    for (let n = 0; n < 100; n++) {
+      const { rows: [row] } = await query('SELECT status FROM generations WHERE id=$1', [job]);
+      if (row.status === status) return;
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    assert.fail('Did not reach ' + status);
+  }
+  await waitFor(id, 'SUBMITTED');
+  await runWorkerOnce();
+  assert.equal((await call('/generations/' + id + '/status', token)).status, 'COMPLETED');
+  const { generation } = await call('/generations/' + id, token);
+  await call('/images/' + generation.output.imageId + '/content', token);
+  assert.equal((await call('/generations', token)).generations[0].id, id);
+  const other = (await call('/auth/guest', null, device())).accessToken;
+  await call('/images/' + image.id, other, null, 404);
+  await call('/generations/' + id, other, null, 404);
+  const { rows: [legacy] } = await query(
+    "INSERT INTO images(user_id,public_id,format,bytes) SELECT id,$2,'jpg',12 FROM users WHERE guest_session_id=$1 RETURNING id",
+    [session.id, randomUUID()]);
+  await call('/images/' + legacy.id, token);
+  await call('/images/' + legacy.id, other, null, 404);
+  assert.equal((await call('/generations', token, { ...data, templateId: randomUUID() }, 404)).code, 'TEMPLATE_NOT_FOUND');
+  await query('UPDATE templates SET is_active=false WHERE id=$1', [template.id]);
+  assert.equal((await call('/generations', token, data, 409)).code, 'TEMPLATE_UNAVAILABLE');
+  await query('UPDATE templates SET is_active=true WHERE id=$1', [template.id]);
+  await exhaust();
+  const failed = await call('/generations', token, { ...data, imageId: legacy.id }, 202);
+  await waitFor(failed.generation.id, 'REFUNDED');
+  assert.equal((await call('/generations/' + failed.generation.id, token)).generation.creditsRefunded, 2);
+  const { rows: [balance] } = await query('SELECT free_balance FROM wallets WHERE guest_session_id=$1', [session.id]);
+  assert.equal(balance.free_balance, 8);
+  const { accessToken: member } = await call('/auth/signup', null, { guest, email: randomUUID() + '@example.test', password: randomUUID() }, 201);
+  await call('/generations/' + id, member);
+  await call('/images/' + image.id, member);
+  await call('/images/' + legacy.id, member);
+  await call('/images/' + legacy.id, token, null, 404);
+  await call('/generations/' + id, token, null, 404);
+}
