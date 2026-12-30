@@ -4469,6 +4469,7 @@
 
   let notifPage = 1;
   let notifFilter = '';
+  let notificationRefresh;
 
   function showNotifications() {
     setActiveNav('navNotifications');
@@ -4497,7 +4498,8 @@
     loadNotifications(1);
   }
 
-  async function loadNotifications(page) {
+  async function loadNotifications(page, retries = 5) {
+    clearTimeout(notificationRefresh);
     notifPage = page;
     try {
       const qs = `?page=${page}&limit=20${notifFilter ? '&status=' + notifFilter : ''}`;
@@ -4516,18 +4518,19 @@
             <th>Title</th>
             <th>Target</th>
             <th>Status</th>
-            <th>Delivery</th>
-            <th>Sent</th>
+            <th>Push delivery</th>
+            <th>Sent on</th>
             <th></th>
           </tr></thead>
           <tbody>${list.map((n) => {
             const d = n.delivery || {};
             const deliveryHtml = n.status !== 'sent' ? '<span class="muted">—</span>'
-              : d.total === 0 ? '<span class="muted">0 users</span>'
-              : `<span title="${d.sent} pushed / ${d.failed} no-token or failed">`
-                + `<span style="color:var(--color-success)">${d.sent}✓</span>`
-                + (d.failed ? ` <span class="muted" style="font-size:12px">${d.failed}✗</span>` : '')
-                + `</span>`;
+              : d.pending ? '<span class="muted">Sending…</span>'
+              : `<div style="white-space:nowrap;line-height:1.6">
+                   <div title="Accepted by Firebase"><strong>${d.sent}</strong> Sent</div>
+                   <div title="Push requests that failed"><strong>${d.failed}</strong> Failed</div>
+                   <div class="muted" title="Recipients without a registered push token">${d.noToken} No token</div>
+                 </div>`;
             return `
             <tr>
               <td>
@@ -4552,6 +4555,11 @@
             </tr>
           `}).join('')}</tbody>
         </table>`;
+      if (retries && list.some((n) => n.delivery?.pending)) {
+        notificationRefresh = setTimeout(() => {
+          if ($('notifList') && page === notifPage) loadNotifications(page, retries - 1);
+        }, 2000);
+      }
       $('notifPager').innerHTML = pager(meta.page, meta.totalPages, meta.total, 'notification', 'loadNotifications');
     } catch (err) {
       $('notifList').innerHTML = errorBox(err.message);

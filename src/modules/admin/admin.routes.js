@@ -23,7 +23,7 @@ import { hashPassword } from '../../security/password.js';
 import { getSetting } from '../../services/settings.js';
 import { supportDefaults, supportSettingsSchema } from '../../services/support-settings.js';
 import { providerIds, providerLabels, routingOrder } from '../../services/generation-providers.js';
-import { createNotification, sendNotification, deleteNotification, presentNotification } from '../notifications/notifications.service.js';
+import { createNotification, deliverySummaries, sendNotification, deleteNotification, presentNotification } from '../notifications/notifications.service.js';
 import { hasGenerationGarment } from '../generations/garment-source.js';
 
 const idParams = z.object({ id: z.string().uuid() });
@@ -1135,7 +1135,7 @@ adminRouter.get('/notifications', validate({
     query(`SELECT count(*)::int AS total FROM notifications n ${filter}`, params),
   ]);
   ok(res, {
-    notifications: list.rows.map((row) => ({
+    notifications: (await deliverySummaries(list.rows)).map((row) => ({
       ...presentNotification(row),
       sentByEmail: row.sent_by_email ?? null,
       targetEmail: row.target_email ?? null,
