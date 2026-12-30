@@ -50,7 +50,16 @@ export async function sendToTokens(tokens, { title, body, imageUrl, deepLink }) 
       },
     };
 
-    const batchRes = await messaging.sendEachForMulticast(message);
+    let batchRes;
+    try {
+      batchRes = await messaging.sendEachForMulticast(message);
+    } catch (error) {
+      // Keep earlier results and never resubmit an uncertain batch.
+      for (const token of chunk) {
+        allResults.push({ token, success: false, error: error.code || 'messaging/send-failed' });
+      }
+      continue;
+    }
     batchRes.responses.forEach((res, j) => {
       allResults.push({
         token: chunk[j],

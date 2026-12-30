@@ -1,4 +1,5 @@
 import { query, withTransaction } from '../../db/index.js';
+import { conflict } from '../../utils/errors.js';
 import { logger } from '../../logger.js';
 import { sendToTokens } from '../../services/fcm.js';
 
@@ -20,6 +21,8 @@ export function presentNotification(row) {
       total: row.fcm_total ?? 0,
       sent: row.fcm_sent ?? 0,
       failed: row.fcm_failed ?? 0,
+      noToken: Math.max(0, (row.fcm_total ?? 0) - (row.fcm_sent ?? 0) - (row.fcm_failed ?? 0)),
+      pending: row.delivery_pending ?? 0,
     },
     createdAt: row.created_at,
   };
@@ -48,30 +51,51 @@ export async function createNotification({ title, body, imageUrl, deepLink, targ
   return row;
 }
 
-export async function sendNotification(notificationId, adminUserId) {
-  // Step 1: DB transaction — insert user_notifications, mark notification sent.
-  const notif = await withTransaction(async (client) => {
+// Older broadcasts counted missing tokens as failures. Reconstruct those
+// summaries from the original inbox outcomes, never from today's device tokens.
+export async function deliverySummaries(rows) {
+  const ids = rows.filter((n) => n.status === 'sent' &&
+    (!n.fcm_total || (n.fcm_failed && n.fcm_total === n.fcm_sent + n.fcm_failed)))
+    .map((n) => n.id);
+  if (!ids.length) return rows;
+  const { rows: counts } = await query(
+    `SELECT n.id, count(*)::int AS recipients,
+            count(*) FILTER (WHERE un.fcm_status = 'no_token')::int AS missing,
+            count(*) FILTER (WHERE un.fcm_status = 'no_token' AND gs.linked_at <= n.sent_at)::int AS linked
+       FROM notifications n JOIN user_notifications un ON un.notification_id = n.id
+       JOIN users u ON u.id = un.user_id
+       LEFT JOIN guest_sessions gs ON gs.id = u.guest_session_id
+      WHERE n.id = ANY($1::uuid[]) GROUP BY n.id`, [ids]);
+  const byId = new Map(counts.map((c) => [c.id, c]));
+  return rows.map((n) => {
+    const summary = byId.get(n.id);
+    if (!summary) return n;
+    if (!n.fcm_total) return { ...n, delivery_pending: summary.recipients };
+    return { ...n, fcm_total: n.fcm_total - summary.linked,
+      fcm_failed: Math.max(0, n.fcm_failed - summary.missing) };
+  });
+}
+
+export async function sendNotification(notificationId, adminUserId, send = sendToTokens) {
+  const result = await withTransaction(async (client) => {
     const { rows: [n] } = await client.query(
       'SELECT * FROM notifications WHERE id = $1 FOR UPDATE',
       [notificationId],
     );
     if (!n) return null;
-    if (n.status === 'sent') return n;
+    if (n.status === 'sent') return { notif: n, dispatch: false };
 
-    if (n.target_type === 'broadcast') {
-      await client.query(
-        `INSERT INTO user_notifications (notification_id, user_id)
-         SELECT $1, u.id FROM users u WHERE u.deleted_at IS NULL
-         ON CONFLICT (notification_id, user_id) DO NOTHING`,
-        [notificationId],
-      );
-    } else if (n.target_type === 'user' && n.target_user_id) {
-      await client.query(
-        `INSERT INTO user_notifications (notification_id, user_id)
-         VALUES ($1, $2)
-         ON CONFLICT (notification_id, user_id) DO NOTHING`,
-        [notificationId, n.target_user_id],
-      );
+    const audience = await client.query(
+      `INSERT INTO user_notifications (notification_id, user_id)
+       SELECT $1, u.id FROM users u
+       LEFT JOIN guest_sessions gs ON gs.id = u.guest_session_id
+       WHERE u.deleted_at IS NULL AND (u.kind = 'user' OR gs.status = 'active')
+         AND ($2 = 'broadcast' OR ($2 = 'user' AND u.id = $3))
+       ON CONFLICT (notification_id, user_id) DO NOTHING`,
+      [notificationId, n.target_type, n.target_user_id],
+    );
+    if (n.target_type === 'user' && !audience.rowCount) {
+      throw conflict('This account is no longer eligible for notifications.');
     }
 
     const { rows: [updated] } = await client.query(
@@ -79,18 +103,20 @@ export async function sendNotification(notificationId, adminUserId) {
        WHERE id = $1 RETURNING *`,
       [notificationId, adminUserId],
     );
-    return updated;
+    return { notif: { ...updated, delivery_pending: audience.rowCount }, dispatch: true };
   });
 
-  if (!notif) return null;
+  if (!result) return null;
+  const { notif, dispatch } = result;
+  if (!dispatch) return (await deliverySummaries([notif]))[0];
 
   // Step 2: Dispatch FCM push notifications (outside transaction — network call).
-  dispatchFcm(notif).catch((err) => logger.error({ err, notificationId: notif.id }, 'FCM dispatch failed'));
+  dispatchFcm(notif, send).catch((err) => logger.error({ err, notificationId: notif.id }, 'FCM dispatch failed'));
   return notif;
 }
 
 /** Send FCM to all device tokens for a notification's recipients, track delivery. */
-async function dispatchFcm(notif) {
+async function dispatchFcm(notif, send) {
   // Get all user_notification rows for this notification along with device tokens.
   // device_installations has no user_id. A guest reaches its phone through its active guest
   // session; a signed-in user only through a live refresh token, so signing out (which revokes
@@ -104,21 +130,30 @@ async function dispatchFcm(notif) {
        SELECT rt.user_id, rt.installation_id
          FROM refresh_tokens rt
         WHERE rt.installation_id IS NOT NULL AND rt.revoked_at IS NULL AND rt.expires_at > now()
+     ), eligible AS (
+       SELECT un.id AS un_id, di.fcm_token,
+              COALESCE(di.ssaid_hash, di.id::text) AS device,
+              di.fcm_token_set_at, di.last_seen_at, di.id
+         FROM user_notifications un
+         JOIN user_devices ud ON ud.user_id = un.user_id
+         JOIN device_installations di ON di.id = ud.installation_id
+        WHERE un.notification_id = $1 AND NULLIF(trim(di.fcm_token), '') IS NOT NULL
+     ), latest AS (
+       SELECT DISTINCT ON (device) device, fcm_token FROM eligible
+        ORDER BY device, fcm_token_set_at DESC NULLS LAST, last_seen_at DESC, id
      )
-     SELECT un.id AS un_id, un.user_id,
-            array_remove(array_agg(DISTINCT di.fcm_token), NULL) AS tokens
+     SELECT un.id AS un_id, array_remove(array_agg(DISTINCT l.fcm_token), NULL) AS tokens
        FROM user_notifications un
-       LEFT JOIN user_devices ud ON ud.user_id = un.user_id
-       LEFT JOIN device_installations di ON di.id = ud.installation_id AND di.fcm_token IS NOT NULL
-      WHERE un.notification_id = $1
-      GROUP BY un.id, un.user_id`,
+       LEFT JOIN eligible e ON e.un_id = un.id
+       LEFT JOIN latest l ON l.device = e.device
+      WHERE un.notification_id = $1 GROUP BY un.id`,
     [notif.id],
   );
 
   if (!recipients.length) return;
 
-  // One device can belong to several recipients (a guest account and the account it was
-  // merged into), so send each token once and record the result on every recipient it covers.
+  // Several accounts or installations can share the same token. Deduplicate
+  // across the whole audience before Firebase splits it into batches.
   const tokenToUnIds = new Map();
   for (const r of recipients) {
     for (const token of r.tokens) {
@@ -139,7 +174,7 @@ async function dispatchFcm(notif) {
   }
 
   // Send via FCM.
-  const { results } = allTokens.length ? await sendToTokens(allTokens, {
+  const { results } = allTokens.length ? await send(allTokens, {
     title: notif.title,
     body: notif.body,
     imageUrl: notif.image_url ?? undefined,
@@ -153,7 +188,7 @@ async function dispatchFcm(notif) {
     if (result.success) {
       await query(
         `UPDATE user_notifications
-            SET fcm_status = 'sent', fcm_message_id = $2, fcm_sent_at = now()
+            SET fcm_status = 'sent', fcm_error = NULL, fcm_message_id = $2, fcm_sent_at = now()
           WHERE id = ANY($1::uuid[]) AND (fcm_status IS NULL OR fcm_status = 'pending' OR fcm_status = 'failed')`,
         [unIds, result.messageId],
       );
@@ -174,19 +209,13 @@ async function dispatchFcm(notif) {
     }
   }
 
-  // Update aggregate delivery counts on the notification.
-  const { rows: [agg] } = await query(
-    `SELECT
-       count(*)                                   AS total,
-       count(*) FILTER (WHERE fcm_status = 'sent') AS sent,
-       count(*) FILTER (WHERE fcm_status IN ('failed', 'no_token')) AS failed
-     FROM user_notifications WHERE notification_id = $1`,
-    [notif.id],
-  );
+  // Push outcomes count distinct destinations. The remaining total is the
+  // number of inbox recipients without a token, kept separate from failures.
+  const sent = results.filter((result) => result.success).length;
   await query(
     `UPDATE notifications SET fcm_total = $2, fcm_sent = $3, fcm_failed = $4
      WHERE id = $1`,
-    [notif.id, Number(agg.total), Number(agg.sent), Number(agg.failed)],
+    [notif.id, results.length + noTokenIds.length, sent, results.length - sent],
   );
 }
 
