@@ -118,7 +118,28 @@ export async function createGeneration(auth, { templateId, imageId, garmentType 
       WHERE t.id = $1 AND t.is_active AND c.is_active`,
     [templateId],
   );
-  if (!template) throw notFound('Template not found.');
+  if (!template) {
+    // A client can hold a catalog item from before an admin deactivated it or removed
+    // its reference garment. Return a useful conflict instead of an opaque 404 so the
+    // app can refresh its catalog and the user can choose a current outfit.
+    const { rows: [existing] } = await query(
+      `SELECT t.id, t.is_active, c.is_active AS category_active,
+              BTRIM(t.garment_image_path) ILIKE 'https://%' AS has_remote_garment,
+              EXISTS (SELECT 1 FROM template_images ti WHERE ti.template_id = t.id AND ti.kind = 'garment') AS has_stored_garment
+         FROM templates t JOIN categories c ON c.id = t.category_id
+        WHERE t.id = $1`,
+      [templateId],
+    );
+    if (existing) {
+      throw conflict(
+        !existing.is_active || !existing.category_active
+          ? 'This outfit is no longer available. Refresh the catalog and choose another outfit.'
+          : 'This outfit is not ready for generation yet. Refresh the catalog and choose another outfit.',
+        'TEMPLATE_UNAVAILABLE',
+      );
+    }
+    throw notFound('Template not found. Refresh the catalog and choose another outfit.');
+  }
   if (!hasGenerationGarment({
     garmentImagePath: template.garment_image_path,
     hasStoredGarment: template.has_stored_garment,
