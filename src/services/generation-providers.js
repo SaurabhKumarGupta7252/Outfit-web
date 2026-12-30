@@ -1,3 +1,4 @@
+import sharp from 'sharp';
 import { candidates, credentialHealth } from './provider-accounts.js';
 import * as magicHour from './magic-hour.js';
 import * as youcam from './youcam.js';
@@ -86,13 +87,19 @@ const youcamProvider = {
   configured: () => Boolean(process.env.YOUCAM_API_KEY),
 
   async submit({ person, garment, garmentType }) {
-    // YouCam takes JPEG and PNG only. The user's photo can be converted by our storage; a
-    // WebP garment cannot, so that fails here and the next provider takes over.
+    // Convert only YouCam's copy. Keep the original bytes for storage and fallback.
+    const reference = garment.extension === 'webp'
+      ? {
+          body: await sharp(garment.body, { limitInputPixels: 40_000_000 })
+            .autoOrient().flatten({ background: 'white' }).jpeg({ quality: 92 }).toBuffer(),
+          extension: 'jpg',
+        }
+      : garment;
     const personBody = person.extension === 'webp' ? await fetchImageAsJpeg(person.image) : person.body;
     const personExtension = person.extension === 'webp' ? 'jpg' : person.extension;
     const [srcFileId, refFileId] = await Promise.all([
       youcam.uploadImage(personBody, personExtension),
-      youcam.uploadImage(garment.body, garment.extension),
+      youcam.uploadImage(reference.body, reference.extension),
     ]);
     const task = await youcam.createClothesTask({
       srcFileId,
