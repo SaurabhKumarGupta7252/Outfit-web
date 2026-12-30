@@ -274,6 +274,12 @@
     .tgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 16px; }
     .tcard { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; transition: transform var(--medium) var(--ease), box-shadow var(--medium); display: flex; flex-direction: column; }
     .tcard:hover { transform: translateY(-3px); box-shadow: var(--shadow-lifted); }
+    .creation-actions { display:flex; align-items:center; flex-wrap:wrap; gap:10px; padding:12px; position:sticky; top:0; z-index:4; background:var(--surface); border:1px solid var(--line); border-radius:var(--r-lg); margin-bottom:14px; }
+    .creation-actions label, .creation-check { display:flex; align-items:center; gap:8px; cursor:pointer; }
+    .creation-actions input, .creation-check input { width:18px; height:18px; margin:0; accent-color:var(--accent); cursor:pointer; }
+    .creation-check { position:absolute; top:8px; right:8px; padding:8px; background:var(--surface); border-radius:10px; z-index:2; }
+    #creationList .tcard { position:relative; }
+    #creationList .tcard:has(.creation-check input:checked) { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent); }
     .tcard.off .thumb img { filter: grayscale(.85); opacity: .55; }
     .thumb { position: relative; aspect-ratio: 3 / 4; overflow: hidden; background: linear-gradient(110deg, var(--surface-2) 30%, #F7F1E6 50%, var(--surface-2) 70%); background-size: 220% 100%; animation: shimmer 1.4s linear infinite; }
     .thumb.loaded { animation: none; background: var(--surface-2); }
@@ -3494,10 +3500,7 @@
                 ${g.adminHiddenReason ? `<div class="meta" style="color:var(--danger-deep)">Reason: ${esc(g.adminHiddenReason)}</div>` : ''}
               </div>
               <div class="foot">
-                ${g.adminHidden
-                  ? `<button class="btn btn-secondary btn-xs" onclick="doRestrictGeneration(${js(g.id)}, false, null, this)">${ic('eye')}Unhide</button>`
-                  : `<button class="btn btn-secondary btn-xs" onclick="openRestrictReasonModal(${js(g.id)})">${ic('eye-off')}Restrict</button>`}
-                <button class="btn btn-danger-soft btn-icon" title="Delete permanently" aria-label="Delete generation" onclick="doDeleteGeneration(${js(g.id)})">${ic('trash')}</button>
+                ${generationActions(g)}
               </div>
             </article>`;
         }).join('')}</div>`;
@@ -3524,6 +3527,21 @@
     }
   }
 
+  function generationActions(g) {
+    const visibility = g.adminHidden
+      ? `<button class="btn btn-secondary btn-sm" onclick="doRestrictGeneration(${js(g.id)}, false, null, this)">${ic('eye')}Unhide</button>`
+      : `<button class="btn btn-secondary btn-sm" onclick="openRestrictReasonModal(${js(g.id)})">${ic('eye-off')}Restrict</button>`;
+    return `${visibility}
+      <button class="btn btn-danger-soft btn-icon" title="Delete permanently" aria-label="Delete generation" onclick="doDeleteGeneration(${js(g.id)})">${ic('trash')}</button>`;
+  }
+
+  function refreshGenerationHistory(genId) {
+    const details = $('creation-details-' + genId);
+    if (details) removeOverlay(details.closest('.overlay'));
+    if ($('histBody')) _loadHistoryContent();
+    if ($('creationList')) showCreations();
+  }
+
   function openRestrictReasonModal(genId) {
     // Stacks on top of the history modal, which stays open underneath.
     pushModal(`
@@ -3544,15 +3562,16 @@
   }
 
   async function doRestrictGeneration(genId, hidden, reason, btn, closeTop) {
+    const reasonOverlay = closeTop ? topOverlay() : null;
     await busy(btn, async () => {
       try {
         await api('/admin/generations/' + genId, {
           method: 'PATCH',
           body: JSON.stringify({ adminHidden: hidden, ...(reason ? { reason } : {}) }),
         });
-        if (closeTop) removeOverlay(topOverlay());
+        if (reasonOverlay) removeOverlay(reasonOverlay);
         toast(hidden ? 'Generation hidden from the user' : 'Generation restored');
-        _loadHistoryContent();
+        refreshGenerationHistory(genId);
       } catch (err) { toast(err.message, 'error'); }
     });
   }
@@ -3567,7 +3586,7 @@
     try {
       await api('/admin/generations/' + genId, { method: 'DELETE' });
       toast('Generation deleted');
-      _loadHistoryContent();
+      refreshGenerationHistory(genId);
     } catch (err) { toast(err.message, 'error'); }
   }
 
@@ -4791,7 +4810,75 @@
     } catch (err) { toast(err.message, 'error'); button.disabled = false; }
   }
   let creationPage = 1, creationProvider = '', creationStatus = '', creationLoad = 0;
-  async function showCreations() {
+  function updateCreationSelection(selectAll) {
+    const boxes = [...document.querySelectorAll('#creationList .creation-check input')];
+    if (!boxes.length) return;
+    if (selectAll !== undefined) boxes.forEach((box) => { box.checked = selectAll; });
+    const selected = boxes.filter((box) => box.checked);
+    const all = $('creationAll');
+    all.checked = selected.length === boxes.length;
+    all.indeterminate = selected.length > 0 && !all.checked;
+    $('creationCount').textContent = selected.length + ' selected';
+    $('creationRestrict').disabled = !selected.some((box) => box.dataset.hidden === 'false');
+    $('creationUnhide').disabled = !selected.some((box) => box.dataset.hidden === 'true');
+    $('creationDelete').disabled = !selected.length;
+  }
+
+  async function actOnCreations(action) {
+    const list = $('creationList');
+    const ids = [...list.querySelectorAll('.creation-check input:checked')]
+      .filter((box) => action === 'Delete' || box.dataset.hidden === String(action === 'Unhide'))
+      .map((box) => box.value);
+    if (!ids.length || list.inert) return;
+    const deleting = action === 'Delete';
+    const restricting = action === 'Restrict';
+    const count = plural(ids.length, 'creation');
+    const message = deleting
+      ? 'The selected creations and their output images will be permanently deleted. This cannot be undone.'
+      : restricting
+        ? 'Only visible creations will be hidden. You can unhide them later.'
+        : 'Only hidden creations will be restored to their owners’ history.';
+    let reason = '';
+    const confirmed = await new Promise((resolve) => {
+      const ov = pushModal(`
+        <form>
+          ${modalHead(action + ' ' + count + '?', message, deleting ? 'trash' : restricting ? 'eye-off' : 'eye', action === 'Unhide' ? 'primary' : 'danger')}
+          ${restricting ? `<div class="modal-body"><div class="field"><label for="bulkReason">Reason (optional)</label>
+            <input id="bulkReason" class="input" maxlength="200" placeholder="Applies to all selected visible creations"></div></div>` : ''}
+          <div class="modal-actions">
+            <button type="button" class="btn btn-secondary" autofocus onclick="closeTopModal()">Cancel</button>
+            <button type="submit" class="btn btn-${action === 'Unhide' ? 'primary' : 'danger'}">${deleting ? 'Delete permanently' : action}</button>
+          </div>
+        </form>`, { size: 'sm', onDismiss: () => resolve(false) });
+      ov.querySelector('form').onsubmit = (event) => {
+        event.preventDefault();
+        reason = ov.querySelector('input')?.value.trim() || '';
+        removeOverlay(ov);
+        resolve(true);
+      };
+    });
+    if (!confirmed || !list.isConnected) return;
+    list.inert = true;
+    const failed = new Set();
+    let error;
+    for (const [index, id] of ids.entries()) {
+      list.querySelector('#creationCount').textContent = `${action} · ${index + 1} of ${ids.length}`;
+      try {
+        await api('/admin/generations/' + id, deleting ? { method: 'DELETE' } : {
+          method: 'PATCH', body: JSON.stringify({ adminHidden: restricting, ...(reason ? { reason } : {}) }),
+        });
+      } catch (err) {
+        failed.add(id);
+        error = err.message;
+      }
+    }
+    if (list.isConnected) await showCreations(failed);
+    const done = ids.length - failed.size;
+    if (failed.size) toast(`${done} of ${ids.length} updated. ${failed.size} failed. ${error}`, 'error');
+    else toast(`${count} ${deleting ? 'deleted' : restricting ? 'restricted' : 'restored'}`);
+  }
+
+  async function showCreations(reselect = new Set()) {
     const requestId = ++creationLoad;
     setActiveNav('navCreations');
     setContent(`${pageHead({ title: 'Creation history', sub: 'All users and guests, including failed attempts. Provider filters include fallback attempts.' })}
@@ -4806,11 +4893,33 @@
       const res = await api('/admin/generations?' + params);
       if (!$('creationList') || requestId !== creationLoad) return;
       const gens = res.data.generations, total = res.meta?.total || 0;
-      $('creationList').innerHTML = `<p class="hint">${total} creations</p><div class="tgrid" style="grid-template-columns:repeat(auto-fill,minmax(230px,1fr))">${gens.map((g) => `<article class="tcard">
-        <button class="thumb" style="width:100%;border:0;cursor:pointer" onclick="openCreation(${js(g.id)})" aria-label="Open creation details">${g.outputUrl || g.inputUrl ? `<img id="creation-${esc(g.id)}" alt="${g.outputUrl ? 'Generated result' : 'Source image; no result'}">` : '<span>No image available</span>'}</button>
-        <div class="body"><div class="name">${esc(g.templateName || 'Deleted template')}</div><div class="meta">${statusPill(g.status)}</div><div class="hint">${esc(g.email || (g.currentUserKind === 'user' ? 'User #' + g.userId : 'Guest'))}</div><div class="hint">${esc(PROVIDER_NAMES[g.provider] || g.provider || 'Not submitted')} · ${fmtDate(g.createdAt)} ${fmtTime(g.createdAt)}</div>${g.errorCode ? `<div class="hint" style="color:var(--danger)">${esc(g.errorCode)}</div>` : ''}</div>
-        <div class="foot"><button class="btn btn-secondary btn-sm" onclick="openCreation(${js(g.id)})">View details</button></div></article>`).join('') || '<p>No creations match these filters.</p>'}</div>
-        <div style="display:flex;gap:12px;margin-top:20px;align-items:center"><button class="btn btn-secondary" ${creationPage <= 1 ? 'disabled' : ''} onclick="creationPage--;showCreations()">Previous</button><span>Page ${creationPage} of ${Math.max(1, Math.ceil(total / 24))}</span><button class="btn btn-secondary" ${creationPage * 24 >= total ? 'disabled' : ''} onclick="creationPage++;showCreations()">Next</button></div>`;
+      const lastPage = Math.max(1, Math.ceil(total / 24));
+      if (creationPage > lastPage) {
+        creationPage = lastPage;
+        return showCreations(reselect);
+      }
+      $('creationList').innerHTML = `<p class="hint">${total} creations</p>
+        ${gens.length ? `<div class="creation-actions">
+          <label><input type="checkbox" id="creationAll" onchange="updateCreationSelection(this.checked)">Select all on page</label>
+          <span class="hint" id="creationCount" aria-live="polite" style="margin-right:auto"></span>
+          <button id="creationRestrict" class="btn btn-secondary" onclick="actOnCreations('Restrict')">${ic('eye-off')}Restrict</button>
+          <button id="creationUnhide" class="btn btn-secondary" onclick="actOnCreations('Unhide')">${ic('eye')}Unhide</button>
+          <button id="creationDelete" class="btn btn-danger-soft" onclick="actOnCreations('Delete')">${ic('trash')}Delete</button>
+        </div>` : ''}
+        <div class="tgrid" style="grid-template-columns:repeat(auto-fill,minmax(230px,1fr))">${gens.map((g) => `<article class="tcard ${g.adminHidden ? 'off' : ''}">
+        <label class="creation-check"><input type="checkbox" value="${esc(g.id)}" data-hidden="${!!g.adminHidden}" ${reselect.has(g.id) ? 'checked' : ''}
+          aria-label="Select ${esc(g.templateName || 'creation')} ${esc(g.id)}" onchange="updateCreationSelection()"></label>
+        <button class="thumb" style="width:100%;border:0;cursor:pointer" onclick="openCreation(${js(g.id)})" aria-label="Open creation details">
+          ${g.adminHidden ? '<span class="tag pill pill-red">Hidden</span>' : ''}
+          ${g.outputUrl || g.inputUrl ? `<img id="creation-${esc(g.id)}" alt="${g.outputUrl ? 'Generated result' : 'Source image; no result'}">` : '<span>No image available</span>'}</button>
+        <div class="body"><div class="name">${esc(g.templateName || 'Deleted template')}</div><div class="meta">${statusPill(g.status)}</div><div class="hint">${esc(g.email || (g.currentUserKind === 'user' ? 'User #' + g.userId : 'Guest'))}</div><div class="hint">${esc(PROVIDER_NAMES[g.provider] || g.provider || 'Not submitted')} · ${fmtDate(g.createdAt)} ${fmtTime(g.createdAt)}</div>${g.adminHiddenReason ? `<div class="hint" style="color:var(--danger-deep);overflow-wrap:anywhere">Reason: ${esc(g.adminHiddenReason)}</div>` : ''}
+          ${g.errorCode ? `<div class="hint" style="color:var(--danger)">${esc(g.errorCode)}</div>` : ''}</div>
+        <div class="foot" style="flex-wrap:wrap">
+          <button class="btn btn-secondary btn-sm" onclick="openCreation(${js(g.id)})">Details</button>
+          ${generationActions(g)}
+        </div></article>`).join('') || '<p>No creations match these filters.</p>'}</div>
+        <div style="display:flex;gap:12px;margin-top:20px;align-items:center"><button class="btn btn-secondary" ${creationPage <= 1 ? 'disabled' : ''} onclick="creationPage--;showCreations()">Previous</button><span>Page ${creationPage} of ${lastPage}</span><button class="btn btn-secondary" ${creationPage * 24 >= total ? 'disabled' : ''} onclick="creationPage++;showCreations()">Next</button></div>`;
+      updateCreationSelection();
       gens.forEach((g) => { const image = $('creation-' + g.id); if (image) loadAuthImage(image, g.outputUrl || g.inputUrl); });
     } catch (err) { if ($('creationList') && requestId === creationLoad) $('creationList').innerHTML = errorBox(err.message); }
   }
@@ -4823,13 +4932,13 @@
         ['Wallet', g.walletId], ['Retry of', g.retryOf], ['Reserved free credits', g.reservedFree], ['Reserved purchased credits', g.reservedPurchased], ['Template', g.templateName], ['Fit zone', g.garmentType], ['Provider', PROVIDER_NAMES[g.provider] || g.provider],
         ['Account', g.providerAccountName || (g.providerProjectId ? 'Environment key / legacy job' : null)], ['Key', g.providerKeyHint], ['Project / task ID', g.providerProjectId],
         ['App credits', g.applicationCredits], ['Provider credits charged', g.providerCredits], ['Error code', g.errorCode], ['Failure reason', g.errorMessage],
-        ['Created', g.createdAt], ['Submitted', g.submittedAt], ['Completed', g.completedAt], ['Updated', g.updatedAt], ['Hidden reason', g.adminHiddenReason],
+        ['Created', g.createdAt], ['Submitted', g.submittedAt], ['Completed', g.completedAt], ['Updated', g.updatedAt], ['Visibility', g.adminHidden ? 'Hidden' : 'Visible'], ['Hidden reason', g.adminHiddenReason],
       ];
-      openModal(`${modalHead('Creation details', g.templateName || '')}<div class="modal-body">
+      openModal(`${modalHead('Creation details', esc(g.templateName || ''))}<div class="modal-body" id="creation-details-${esc(g.id)}">
         <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-bottom:20px">${[['Source', g.inputUrl], ['Result', g.outputUrl]].map(([label, url], i) => `<div><strong>${label}</strong><div class="thumb" style="aspect-ratio:3/4">${url ? `<img id="creation-detail-${i}" alt="${label}" style="width:100%;height:100%;object-fit:contain">` : '<p>No image available</p>'}</div></div>`).join('')}</div>
         <div class="table-wrap"><table class="table"><tbody>${rows.map(([label, value]) => `<tr><th>${label}</th><td style="overflow-wrap:anywhere;white-space:normal">${esc(value ?? '—')}</td></tr>`).join('')}</tbody></table></div>
         <h3 style="margin-top:20px">Failed provider attempts</h3>${g.providerAttempts.length ? g.providerAttempts.map((a) => `<div class="card" style="padding:14px;margin-top:10px"><strong>${esc(PROVIDER_NAMES[a.provider] || a.provider)}</strong><div class="hint">Account: ${esc(a.accountId || 'Environment key')} · ${esc(a.at)}</div><p>${esc(a.code)}: ${esc(a.detail || 'No reason returned')}</p>${a.projectId ? `<div class="hint">Project: ${esc(a.projectId)}</div>` : ''}</div>`).join('') : '<p>No failed provider attempts recorded.</p>'}
-        </div><div class="modal-actions"><button class="btn btn-secondary" onclick="closeTopModal()">Close</button></div>`, { size: 'lg' });
+        </div><div class="modal-actions">${generationActions(g)}<button class="btn btn-secondary" onclick="closeTopModal()">Close</button></div>`, { size: 'lg' });
       [g.inputUrl, g.outputUrl].forEach((url, i) => { if (url) loadAuthImage($('creation-detail-' + i), url); });
     } catch (err) { toast(err.message, 'error'); }
   }
