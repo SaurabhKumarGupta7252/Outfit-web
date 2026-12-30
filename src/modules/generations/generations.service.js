@@ -2,7 +2,7 @@ import { query } from '../../db/index.js';
 import { providerPlan } from '../../services/generation-providers.js';
 import { getSetting } from '../../services/settings.js';
 import { AppError, conflict, notFound } from '../../utils/errors.js';
-import { findOwnedImage, ownerClause, signedUrl } from '../images/images.service.js';
+import { findOwnedImage, mediaOwner, ownerClause, signedUrl } from '../images/images.service.js';
 import { getWalletForPrincipal } from '../wallet/wallet.service.js';
 import { kickGeneration } from './generations.worker.js';
 import { storedGarmentType } from './garment-type.js';
@@ -112,13 +112,18 @@ export async function createGeneration(auth, { templateId, imageId, garmentType 
   }
 
   const { rows: [template] } = await query(
-    `SELECT t.id, t.garment_image_path,
+    `SELECT t.id, t.garment_image_path, t.is_active, c.is_active AS category_active,
             EXISTS (SELECT 1 FROM template_images ti WHERE ti.template_id = t.id AND ti.kind = 'garment') AS has_stored_garment
        FROM templates t JOIN categories c ON c.id = t.category_id
-      WHERE t.id = $1 AND t.is_active AND c.is_active`,
+      WHERE t.id = $1`,
     [templateId],
   );
-  if (!template) throw notFound('Template not found.');
+  if (!template) {
+    throw new AppError(404, 'TEMPLATE_NOT_FOUND', 'Template not found. Refresh the catalog and choose another outfit.');
+  }
+  if (!template.is_active || !template.category_active) {
+    throw conflict('This outfit is no longer available. Refresh the catalog and choose another outfit.', 'TEMPLATE_UNAVAILABLE');
+  }
   if (!hasGenerationGarment({
     garmentImagePath: template.garment_image_path,
     hasStoredGarment: template.has_stored_garment,
@@ -129,6 +134,7 @@ export async function createGeneration(auth, { templateId, imageId, garmentType 
   const image = await findOwnedImage(auth, imageId);
   if (image.kind !== 'upload') throw new AppError(400, 'VALIDATION_ERROR', 'Choose one of your uploaded photos.');
 
+  const owner = mediaOwner(auth);
   const wallet = await getWalletForPrincipal(auth);
   const { credits } = await getSetting('generation_cost');
 
@@ -136,7 +142,7 @@ export async function createGeneration(auth, { templateId, imageId, garmentType 
   try {
     ({ rows: [{ result }] } = await query(
       'SELECT fn_reserve_generation($1, $2, $3, $4, $5, $6, $7, $8) AS result',
-      [wallet.id, auth.userId, auth.kind === 'guest' ? auth.guestSessionId : null, template.id, image.id, credits, idempotencyKey, retryOf],
+      [wallet.id, owner.userId, owner.guestSessionId, template.id, image.id, credits, idempotencyKey, retryOf],
     ));
   } catch (error) {
     if (String(error.message).includes('INSUFFICIENT_CREDITS')) {

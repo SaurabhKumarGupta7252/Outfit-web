@@ -26,5 +26,8 @@ export function errorHandler(err, req, res, _next) {
     return fail(res, status, statusCodes[status] || 'INTERNAL_ERROR', status === 500 ? 'Internal server error.' : err.message);
   }
   const code = err.name === 'AppError' ? err.code : statusCodes[status] || 'BAD_REQUEST';
+  // Include the machine-readable reason in request logs. This makes a 404 actionable
+  // in production without logging request bodies, tokens, image data or user secrets.
+  (req.log || logger).warn({ status, code, message: err.message }, 'Request rejected');
   fail(res, status, code, err.message, err.details);
 }
