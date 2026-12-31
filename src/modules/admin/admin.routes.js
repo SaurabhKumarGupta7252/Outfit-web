@@ -1016,7 +1016,7 @@ adminRouter.get('/users/:id', validate({ params: z.object({ id: z.coerce.number(
 
 adminRouter.get('/users/:id/credit-transactions', validate({
   params: z.object({ id: z.coerce.number().int().positive() }),
-  query: paginationQuery,
+  query: z.object(paginationQuery),
 }), async (req, res) => {
   const { id } = req.valid.params;
   const page = req.valid.query;
