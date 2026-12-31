@@ -1,15 +1,21 @@
 import { getSetting } from './settings.js';
 
 export async function recordFreeCreditDecision(client, installationId, { granted, reason }) {
-  await client.query(
-    `UPDATE device_installations
-        SET free_credit_status = $2,
-            free_credit_reason = $3,
-            free_credit_checked_at = now(),
-            free_credit_attempts = free_credit_attempts + 1
-      WHERE id = $1`,
-    [installationId, granted || reason === 'ALREADY_CLAIMED' ? 'GRANTED' : 'DENIED', reason || (granted ? 'GRANTED' : 'UNKNOWN')],
-  );
+  try {
+    await client.query(
+      `UPDATE device_installations
+          SET free_credit_status = $2,
+              free_credit_reason = $3,
+              free_credit_checked_at = now(),
+              free_credit_attempts = free_credit_attempts + 1
+        WHERE id = $1`,
+      [installationId, granted || reason === 'ALREADY_CLAIMED' ? 'GRANTED' : 'DENIED', reason || (granted ? 'GRANTED' : 'UNKNOWN')],
+    );
+  } catch (error) {
+    // A rolling deploy can start before the database migration has run. Keep the
+    // credit claim itself working; the next migrated request will begin tracking.
+    if (error.code !== '42703') throw error;
+  }
 }
 
 // Decides whether an installation may receive the one-time free credits.
