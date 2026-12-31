@@ -468,17 +468,19 @@ adminRouter.get('/users/:id/generations', validate({
   const { id } = req.valid.params;
   const { status, ...page } = req.valid.query;
   const params = [id];
+  const ownership = `(g.user_id = $1 OR (owner.kind = 'guest' AND g.guest_session_id = owner.guest_session_id))`;
   let filter = '';
   if (status) { params.push(status); filter = ` AND g.status = $${params.length}`; }
   const [list, count] = await Promise.all([
     query(
       `SELECT g.*, t.name AS template_name, t.preview_image_url AS template_preview_url
          FROM generations g JOIN templates t ON t.id = g.template_id
-        WHERE g.user_id = $1${filter}
+         JOIN users owner ON owner.id = $1
+        WHERE ${ownership}${filter}
         ORDER BY g.created_at DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
       [...params, page.limit, offsetOf(page)],
     ),
-    query(`SELECT count(*)::int AS total FROM generations g WHERE g.user_id = $1${filter}`, params),
+    query(`SELECT count(*)::int AS total FROM generations g JOIN users owner ON owner.id = $1 WHERE ${ownership}${filter}`, params),
   ]);
   ok(res, {
     generations: list.rows.map((g) => ({
@@ -656,17 +658,29 @@ const freeCreditAudienceQuery = z.object({
   from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   scope: z.enum(['all', 'opened_unclaimed', 'never_opened', 'never_created']).default('all'),
+  kind: z.enum(['all', 'user', 'guest']).default('all'),
+  activity: z.enum(['all', 'created', 'none']).default('all'),
 });
 
 adminRouter.get('/free-credit-audience', validate({ query: freeCreditAudienceQuery }), async (req, res) => {
-  const { from, to, scope } = req.valid.query;
+  const { from, to, scope, kind, activity } = req.valid.query;
   const params = [];
   const where = ['u.deleted_at IS NULL', '(w.user_id IS NOT NULL OR gs.status = \'active\')'];
   if (from) { params.push(from); where.push(`u.created_at >= $${params.length}::date`); }
   if (to) { params.push(to); where.push(`u.created_at < ($${params.length}::date + interval '1 day')`); }
   if (scope === 'opened_unclaimed') where.push('di.free_credit_claimed = false AND di.id IS NOT NULL');
   if (scope === 'never_opened') where.push('di.id IS NOT NULL AND di.free_credit_claimed = false AND w.id IS NULL');
-  if (scope === 'never_created') where.push('NOT EXISTS (SELECT 1 FROM generations gx WHERE gx.user_id = u.id)');
+  if (scope === 'never_created') where.push(`NOT EXISTS (
+    SELECT 1 FROM generations gx
+    WHERE gx.user_id = u.id OR (u.kind = 'guest' AND gx.guest_session_id = u.guest_session_id)
+  )`);
+  if (kind !== 'all') { params.push(kind); where.push(`u.kind = $${params.length}`); }
+  const activityExists = `EXISTS (
+    SELECT 1 FROM generations gx
+    WHERE gx.user_id = u.id OR (u.kind = 'guest' AND gx.guest_session_id = u.guest_session_id)
+  )`;
+  if (activity === 'created') where.push(activityExists);
+  if (activity === 'none') where.push(`NOT ${activityExists}`);
   const { rows } = await query(`
     SELECT u.id, u.kind, u.email, u.display_name, u.created_at,
            COALESCE(w.free_balance, 0) AS free_balance,
@@ -684,8 +698,8 @@ adminRouter.get('/free-credit-audience', validate({ query: freeCreditAudienceQue
       ) w ON true
      WHERE ${where.join(' AND ')}
      ORDER BY u.created_at DESC, u.id DESC
-     LIMIT 5000`, params);
-  ok(res, { users: rows.map((row) => ({
+    LIMIT 5000`, params);
+  ok(res, { matchedCount: rows.length, users: rows.map((row) => ({
     id: row.id, kind: row.kind, email: row.email, displayName: row.display_name,
     createdAt: row.created_at, freeBalance: Number(row.free_balance),
     purchasedBalance: Number(row.purchased_balance), totalCredits: Number(row.total_credits || 0),
