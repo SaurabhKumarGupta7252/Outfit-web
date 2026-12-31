@@ -694,10 +694,12 @@ adminRouter.get('/free-credit-audience', validate({ query: freeCreditAudienceQue
 });
 
 adminRouter.post('/grant-selected-users', validate({
-  body: z.object({ userIds: z.array(z.coerce.number().int().positive()).min(1).max(5000) }).strict(),
+  body: z.object({
+    userIds: z.array(z.coerce.number().int().positive()).min(1).max(5000),
+    amount: z.coerce.number().int().min(1).max(100000),
+  }).strict(),
 }), async (req, res) => {
-  const { amount } = await getSetting('free_credits');
-  if (amount <= 0) throw badRequest('Set free_credits > 0 before granting.');
+  const { amount } = req.valid.body;
   const ids = [...new Set(req.valid.body.userIds)];
   const campaign = randomUUID();
   const { rows } = await withTransaction(async (client) => {
@@ -921,6 +923,8 @@ const userListQuery = z.object({
   ...paginationQuery,
   search: z.string().trim().max(200).optional(),
   kind: z.enum(['all', 'user', 'guest']).default('all'),
+  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
 });
 
 function presentAdminUser(row) {
@@ -942,7 +946,7 @@ function presentAdminUser(row) {
 }
 
 adminRouter.get('/users', validate({ query: userListQuery }), async (req, res) => {
-  const { search, kind, ...page } = req.valid.query;
+  const { search, kind, from, to, ...page } = req.valid.query;
   const params = [];
   const conditions = [];
   if (kind !== 'all') {
@@ -953,12 +957,18 @@ adminRouter.get('/users', validate({ query: userListQuery }), async (req, res) =
     params.push(`%${search}%`);
     conditions.push(`(u.email ILIKE $${params.length} OR u.display_name ILIKE $${params.length} OR u.id::text = $${params.length})`);
   }
+  if (from) { params.push(from); conditions.push(`u.created_at >= $${params.length}::date`); }
+  if (to) { params.push(to); conditions.push(`u.created_at < ($${params.length}::date + interval '1 day')`); }
   const filter = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
   const [list, count] = await Promise.all([
     query(
       `SELECT u.*, w.free_balance, w.purchased_balance
          FROM users u
-         LEFT JOIN wallets w ON w.user_id = u.id
+         LEFT JOIN LATERAL (
+           SELECT w.* FROM wallets w
+            WHERE w.user_id = u.id OR (u.kind = 'guest' AND w.guest_session_id = u.guest_session_id)
+            ORDER BY w.user_id NULLS LAST LIMIT 1
+         ) w ON true
         ${filter} ORDER BY u.created_at DESC
         LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
       [...params, page.limit, offsetOf(page)],
