@@ -923,6 +923,7 @@ const userListQuery = z.object({
   ...paginationQuery,
   search: z.string().trim().max(200).optional(),
   kind: z.enum(['all', 'user', 'guest']).default('all'),
+  activity: z.enum(['all', 'created', 'none']).default('all'),
   from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
 });
@@ -946,7 +947,7 @@ function presentAdminUser(row) {
 }
 
 adminRouter.get('/users', validate({ query: userListQuery }), async (req, res) => {
-  const { search, kind, from, to, ...page } = req.valid.query;
+  const { search, kind, activity, from, to, ...page } = req.valid.query;
   const params = [];
   const conditions = [];
   if (kind !== 'all') {
@@ -959,6 +960,8 @@ adminRouter.get('/users', validate({ query: userListQuery }), async (req, res) =
   }
   if (from) { params.push(from); conditions.push(`u.created_at >= $${params.length}::date`); }
   if (to) { params.push(to); conditions.push(`u.created_at < ($${params.length}::date + interval '1 day')`); }
+  if (activity === 'created') conditions.push('EXISTS (SELECT 1 FROM generations gx WHERE gx.user_id = u.id)');
+  if (activity === 'none') conditions.push('NOT EXISTS (SELECT 1 FROM generations gx WHERE gx.user_id = u.id)');
   const filter = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
   const [list, count] = await Promise.all([
     query(
@@ -982,7 +985,11 @@ adminRouter.get('/users/:id', validate({ params: z.object({ id: z.coerce.number(
   const { rows: [row] } = await query(
     `SELECT u.*, w.free_balance, w.purchased_balance, w.id AS wallet_id
        FROM users u
-       LEFT JOIN wallets w ON w.user_id = u.id
+       LEFT JOIN LATERAL (
+         SELECT w.* FROM wallets w
+          WHERE w.user_id = u.id OR (u.kind = 'guest' AND w.guest_session_id = u.guest_session_id)
+          ORDER BY w.user_id NULLS LAST LIMIT 1
+       ) w ON true
       WHERE u.id = $1`,
     [req.valid.params.id],
   );
