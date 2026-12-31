@@ -2876,39 +2876,100 @@
     });
   }
 
+  let freeCreditAudience = [];
+  let freeCreditScope = 'all';
+
   async function loadUnclaimedPreview() {
     const el = $('unclaimedBody');
     if (!el) return;
     try {
-      const res = await api('/admin/unclaimed-preview');
-      const { unclaimedCount, withWalletCount } = res.data;
+      const preview = await api('/admin/free-credit-preview');
+      const { unclaimedTotal, openedUnclaimed, neverOpened, neverCreated, amount } = preview.data;
       if (!$('unclaimedBody')) return;
-      if (unclaimedCount === 0) {
-        el.innerHTML = `<div class="ok-line">${ic('check')}All installations are handled — nothing left to claim.</div>`;
-        return;
-      }
-      const { amount } = settingsCache?.free_credits || (await api('/admin/settings')).data.settings.free_credits;
       el.innerHTML = `
         <div class="mini-stats">
-          <div class="mini"><div class="v">${fmt(unclaimedCount)}</div><div class="l">Unclaimed in total</div></div>
-          <div class="mini accent"><div class="v">${fmt(withWalletCount)}</div><div class="l">Would receive credits</div></div>
-          <div class="mini danger"><div class="v">${fmt(unclaimedCount - withWalletCount)}</div><div class="l">Never opened the app</div></div>
+          <div class="mini"><div class="v">${fmt(unclaimedTotal)}</div><div class="l">Unclaimed installs</div></div>
+          <div class="mini accent"><div class="v">${fmt(openedUnclaimed)}</div><div class="l">Opened and eligible</div></div>
+          <div class="mini danger"><div class="v">${fmt(neverOpened)}</div><div class="l">Never opened</div></div>
         </div>
-        <div class="choice">
-          <div>
-            <strong>Grant now</strong>
-            <p class="muted" style="margin:0">Sends ${coin()} <strong>${fmt(amount)}</strong> credits to the ${fmt(withWalletCount)} users who already opened the app.</p>
-            <button class="btn btn-success btn-sm" style="align-self:flex-start" onclick="doGrantUnclaimed(${Number(amount)}, ${Number(withWalletCount)}, this)">${ic('gift')}Grant ${fmt(amount)} credits</button>
-          </div>
-          <div>
-            <strong>Skip</strong>
-            <p class="muted" style="margin:0">Marks all ${fmt(unclaimedCount)} as handled. Only brand-new installs get free credits from now on.</p>
-            <button class="btn btn-secondary btn-sm" style="align-self:flex-start" onclick="doSkipUnclaimed(${Number(unclaimedCount)}, this)">Skip — new installs only</button>
-          </div>
-        </div>`;
+        <div class="field" style="margin-top:16px"><label>Who should receive the grant?</label>
+          <select class="select" id="freeCreditScope" onchange="freeCreditScope=this.value;loadFreeCreditAudience()">
+            <option value="all">All active users with a wallet</option>
+            <option value="opened_unclaimed">Opened the app but never received the welcome grant</option>
+            <option value="never_opened">Created an installation but never opened the app</option>
+            <option value="never_created">Users who have never created a look</option>
+          </select>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-top:12px">
+          <label class="field" style="margin:0"><span>Created from</span><input class="input" type="date" id="freeCreditFrom" onchange="loadFreeCreditAudience()"></label>
+          <label class="field" style="margin:0"><span>Created through</span><input class="input" type="date" id="freeCreditTo" onchange="loadFreeCreditAudience()"></label>
+          <button class="btn btn-secondary btn-sm" onclick="clearFreeCreditFilters()">Clear filters</button>
+        </div>
+        <div id="freeCreditAudience" style="margin-top:14px">Loading users…</div>`;
+      await loadFreeCreditAudience();
     } catch (err) {
       if ($('unclaimedBody')) $('unclaimedBody').innerHTML = errorBox(err.message);
     }
+  }
+
+  function clearFreeCreditFilters() {
+    $('freeCreditFrom').value = '';
+    $('freeCreditTo').value = '';
+    freeCreditScope = 'all';
+    $('freeCreditScope').value = 'all';
+    loadFreeCreditAudience();
+  }
+
+  async function loadFreeCreditAudience() {
+    const el = $('freeCreditAudience');
+    if (!el) return;
+    const params = new URLSearchParams({ scope: freeCreditScope });
+    if ($('freeCreditFrom')?.value) params.set('from', $('freeCreditFrom').value);
+    if ($('freeCreditTo')?.value) params.set('to', $('freeCreditTo').value);
+    try {
+      const res = await api('/admin/free-credit-audience?' + params);
+      freeCreditAudience = res.data.users || [];
+      if (!freeCreditAudience.length) {
+        el.innerHTML = '<div class="ok-line">No users match these filters.</div>';
+        return;
+      }
+      el.innerHTML = `<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
+        <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="freeCreditSelectAll" checked onchange="toggleFreeCreditUsers(this.checked)"> Select all</label>
+        <span class="muted" id="freeCreditSelected">${fmt(freeCreditAudience.length)} selected</span>
+      </div><div class="table-wrap" style="max-height:360px;overflow:auto"><table class="table"><thead><tr><th></th><th>User</th><th>Type</th><th>Created</th><th>Credits</th><th>Activity</th></tr></thead><tbody>
+        ${freeCreditAudience.map((u) => `<tr><td><input class="free-credit-user" type="checkbox" value="${u.id}" checked onchange="updateFreeCreditSelection()"></td><td><strong>${esc(u.displayName || u.email || 'User #' + u.id)}</strong>${u.email ? `<div class="hint">${esc(u.email)}</div>` : ''}</td><td>${u.kind === 'guest' ? 'Guest' : 'Registered'}</td><td>${fmtDate(u.createdAt)}</td><td>${fmt(u.totalCredits)}</td><td>${u.hasCreated ? 'Created a look' : 'No look yet'}</td></tr>`).join('')}
+      </tbody></table></div><div style="display:flex;justify-content:flex-end;gap:10px;align-items:center;margin-top:12px"><span class="muted">${fmt(freeCreditAudience.length)} users match</span><button class="btn btn-success" onclick="doGrantSelectedCredits()">${ic('gift')}Grant ${fmt(settingsCache.free_credits.amount)} credits</button></div>`;
+    } catch (err) { el.innerHTML = errorBox(err.message); }
+  }
+
+  function toggleFreeCreditUsers(checked) {
+    document.querySelectorAll('.free-credit-user').forEach((box) => { box.checked = checked; });
+    updateFreeCreditSelection();
+  }
+
+  function updateFreeCreditSelection() {
+    const boxes = [...document.querySelectorAll('.free-credit-user')];
+    const selected = boxes.filter((box) => box.checked).length;
+    const all = $('freeCreditSelectAll');
+    if (all) { all.checked = selected === boxes.length; all.indeterminate = selected > 0 && selected < boxes.length; }
+    if ($('freeCreditSelected')) $('freeCreditSelected').textContent = `${fmt(selected)} selected`;
+  }
+
+  async function doGrantSelectedCredits() {
+    const ids = [...document.querySelectorAll('.free-credit-user:checked')].map((box) => Number(box.value));
+    if (!ids.length) return toast('Select at least one user', 'error');
+    const amount = settingsCache.free_credits.amount;
+    const confirmed = await confirmDialog({
+      title: `Grant ${fmt(amount)} credits to ${plural(ids.length, 'user')}?`,
+      message: 'This adds credits immediately and can be repeated later for the same users.',
+      confirmLabel: 'Grant credits', icon: 'gift',
+    });
+    if (!confirmed) return;
+    try {
+      const res = await api('/admin/grant-selected-users', { method: 'POST', body: JSON.stringify({ userIds: ids }) });
+      toast(`Granted ${fmt(amount)} credits to ${plural(res.data.granted, 'user')}`);
+      loadUnclaimedPreview();
+    } catch (err) { toast(err.message, 'error'); }
   }
 
   async function doGrantUnclaimed(amount, users, btn) {

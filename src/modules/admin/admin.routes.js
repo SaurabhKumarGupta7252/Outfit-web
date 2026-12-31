@@ -1,5 +1,6 @@
 import { providerAccountsRouter } from './provider-accounts.routes.js';
 import { accountInventory, candidates, useCredential } from '../../services/provider-accounts.js';
+import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
 import { config } from '../../config/env.js';
@@ -621,6 +622,139 @@ adminRouter.get('/unclaimed-preview', async (_req, res) => {
     WHERE di.free_credit_claimed = false
   `);
   ok(res, { unclaimedCount: row.total, withWalletCount: row.with_wallet });
+});
+
+adminRouter.get('/free-credit-preview', async (_req, res) => {
+  const { rows: [row] } = await query(`
+    WITH wallet_targets AS (
+      SELECT w.id FROM wallets w
+      LEFT JOIN guest_sessions gs ON gs.id = w.guest_session_id
+      WHERE w.user_id IS NOT NULL OR gs.status = 'active'
+    ), unclaimed AS (
+      SELECT di.id, EXISTS (
+        SELECT 1 FROM guest_sessions gs
+        WHERE gs.installation_id = di.id AND gs.status = 'active'
+      ) AS opened
+      FROM device_installations di WHERE di.free_credit_claimed = false
+    ), created AS (
+      SELECT DISTINCT user_id AS id FROM generations WHERE user_id IS NOT NULL
+    )
+    SELECT
+      (SELECT count(*)::int FROM wallet_targets) AS all_wallets,
+      (SELECT count(*)::int FROM unclaimed) AS unclaimed_total,
+      (SELECT count(*)::int FROM unclaimed WHERE opened) AS opened_unclaimed,
+      (SELECT count(*)::int FROM unclaimed WHERE NOT opened) AS never_opened,
+      (SELECT count(*)::int FROM users u WHERE u.deleted_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM created c WHERE c.id = u.id)) AS never_created
+  `);
+  const { amount } = await getSetting('free_credits');
+  ok(res, { amount, allWallets: row.all_wallets, unclaimedTotal: row.unclaimed_total,
+    openedUnclaimed: row.opened_unclaimed, neverOpened: row.never_opened, neverCreated: row.never_created });
+});
+
+const freeCreditAudienceQuery = z.object({
+  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  scope: z.enum(['all', 'opened_unclaimed', 'never_opened', 'never_created']).default('all'),
+});
+
+adminRouter.get('/free-credit-audience', validate({ query: freeCreditAudienceQuery }), async (req, res) => {
+  const { from, to, scope } = req.valid.query;
+  const params = [];
+  const where = ['u.deleted_at IS NULL', '(w.user_id IS NOT NULL OR gs.status = \'active\')'];
+  if (from) { params.push(from); where.push(`u.created_at >= $${params.length}::date`); }
+  if (to) { params.push(to); where.push(`u.created_at < ($${params.length}::date + interval '1 day')`); }
+  if (scope === 'opened_unclaimed') where.push('di.free_credit_claimed = false AND di.id IS NOT NULL');
+  if (scope === 'never_opened') where.push('di.id IS NOT NULL AND di.free_credit_claimed = false AND w.id IS NULL');
+  if (scope === 'never_created') where.push('NOT EXISTS (SELECT 1 FROM generations gx WHERE gx.user_id = u.id)');
+  const { rows } = await query(`
+    SELECT u.id, u.kind, u.email, u.display_name, u.created_at,
+           COALESCE(w.free_balance, 0) AS free_balance,
+           COALESCE(w.purchased_balance, 0) AS purchased_balance,
+           (w.free_balance + w.purchased_balance) AS total_credits,
+           di.free_credit_claimed,
+           EXISTS (SELECT 1 FROM generations gx WHERE gx.user_id = u.id) AS has_created
+      FROM users u
+      LEFT JOIN guest_sessions gs ON gs.id = u.guest_session_id
+      LEFT JOIN device_installations di ON di.id = gs.installation_id
+      LEFT JOIN LATERAL (
+        SELECT w.* FROM wallets w
+        WHERE w.user_id = u.id OR (u.kind = 'guest' AND w.guest_session_id = u.guest_session_id)
+        ORDER BY w.user_id NULLS LAST LIMIT 1
+      ) w ON true
+     WHERE ${where.join(' AND ')}
+     ORDER BY u.created_at DESC, u.id DESC
+     LIMIT 5000`, params);
+  ok(res, { users: rows.map((row) => ({
+    id: row.id, kind: row.kind, email: row.email, displayName: row.display_name,
+    createdAt: row.created_at, freeBalance: Number(row.free_balance),
+    purchasedBalance: Number(row.purchased_balance), totalCredits: Number(row.total_credits || 0),
+    freeCreditClaimed: row.free_credit_claimed, hasCreated: row.has_created,
+  })) });
+});
+
+adminRouter.post('/grant-selected-users', validate({
+  body: z.object({ userIds: z.array(z.coerce.number().int().positive()).min(1).max(5000) }).strict(),
+}), async (req, res) => {
+  const { amount } = await getSetting('free_credits');
+  if (amount <= 0) throw badRequest('Set free_credits > 0 before granting.');
+  const ids = [...new Set(req.valid.body.userIds)];
+  const campaign = randomUUID();
+  const { rows } = await withTransaction(async (client) => {
+    const { rows: granted } = await client.query(`
+      WITH targets AS (
+        SELECT u.id AS user_id, w.id AS wallet_id,
+               (w.free_balance + w.purchased_balance) AS bal
+          FROM users u
+          LEFT JOIN guest_sessions gs ON gs.id = u.guest_session_id
+          JOIN LATERAL (
+            SELECT w.* FROM wallets w
+            WHERE w.user_id = u.id OR (u.kind = 'guest' AND w.guest_session_id = u.guest_session_id)
+            ORDER BY w.user_id NULLS LAST LIMIT 1
+          ) w ON true
+         WHERE u.id = ANY($1::int[]) AND u.deleted_at IS NULL
+           AND (w.user_id IS NOT NULL OR gs.status = 'active')
+         ORDER BY u.id FOR UPDATE OF w
+      ), updated AS (
+        UPDATE wallets SET free_balance = free_balance + $2, updated_at = now()
+         WHERE id IN (SELECT wallet_id FROM targets)
+      )
+      INSERT INTO credit_transactions
+        (wallet_id, transaction_type, credit_source, amount, free_delta, purchased_delta,
+         balance_before, balance_after, idempotency_key, description)
+      SELECT wallet_id, 'CREDIT', 'FREE_CREDIT', $2, $2, 0, bal, bal + $2,
+             'bulk-selected:' || $3 || ':' || wallet_id, 'Admin selected-user credit grant'
+        FROM targets RETURNING wallet_id
+    `, [ids, amount, campaign]);
+    return granted;
+  });
+  ok(res, { granted: rows.length, amount });
+});
+
+adminRouter.post('/grant-all-users', async (_req, res) => {
+  const { amount } = await getSetting('free_credits');
+  if (amount <= 0) throw badRequest('Set free_credits > 0 before granting.');
+  const campaign = randomUUID();
+  const { rows } = await withTransaction(async (client) => {
+    const { rows: granted } = await client.query(`
+      WITH targets AS (
+        SELECT w.id AS wallet_id, (w.free_balance + w.purchased_balance) AS bal
+          FROM wallets w LEFT JOIN guest_sessions gs ON gs.id = w.guest_session_id
+         WHERE w.user_id IS NOT NULL OR gs.status = 'active' FOR UPDATE OF w
+      ), updated AS (
+        UPDATE wallets SET free_balance = free_balance + $1, updated_at = now()
+         WHERE id IN (SELECT wallet_id FROM targets)
+      )
+      INSERT INTO credit_transactions
+        (wallet_id, transaction_type, credit_source, amount, free_delta, purchased_delta,
+         balance_before, balance_after, idempotency_key, description)
+      SELECT wallet_id, 'CREDIT', 'FREE_CREDIT', $1, $1, 0, bal, bal + $1,
+             'bulk-all:' || $2 || ':' || wallet_id, 'Admin grant to all existing users'
+        FROM targets RETURNING wallet_id
+    `, [amount, campaign]);
+    return granted;
+  });
+  ok(res, { granted: rows.length, amount });
 });
 
 // Grant the current free_credits amount to every unclaimed installation that already has a
