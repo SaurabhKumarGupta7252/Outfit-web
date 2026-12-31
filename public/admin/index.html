@@ -3773,6 +3773,7 @@
                         <strong style="font-size:13px">Install ${idx + 1}</strong>
                         <span class="uuid">${esc(inst.installationUuid.slice(0, 8))}…</span>
                         ${inst.freeCreditClaimed ? '<span class="pill pill-gray plain" style="font-size:10.5px">Credits claimed</span>' : '<span class="pill pill-green plain" style="font-size:10.5px">Unclaimed</span>'}
+                        ${inst.freeCreditReason ? `<span class="pill ${inst.freeCreditStatus === 'GRANTED' ? 'pill-green' : 'pill-amber'} plain" style="font-size:10.5px" title="Checked ${inst.freeCreditCheckedAt ? new Date(inst.freeCreditCheckedAt).toLocaleString() : 'not yet'} · ${inst.freeCreditAttempts || 0} attempt(s)">Free credit: ${esc(inst.freeCreditReason)}</span>` : ''}
                         ${riskPill}
                       </div>
                       <div class="inst-meta">
