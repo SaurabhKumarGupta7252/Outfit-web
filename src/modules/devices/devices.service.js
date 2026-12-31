@@ -62,6 +62,10 @@ export function presentInstallation(installation) {
     lastSeenAt: installation.last_seen_at,
     freeCreditClaimed: installation.free_credit_claimed,
     freeCreditClaimedAt: installation.free_credit_claimed_at,
+    freeCreditStatus: installation.free_credit_status,
+    freeCreditReason: installation.free_credit_reason,
+    freeCreditCheckedAt: installation.free_credit_checked_at,
+    freeCreditAttempts: installation.free_credit_attempts,
     riskStatus: installation.risk_status,
   };
 }

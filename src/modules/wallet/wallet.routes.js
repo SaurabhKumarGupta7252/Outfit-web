@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { query, withTransaction } from '../../db/index.js';
 import { requireAuth } from '../../middleware/require-auth.js';
 import { validate } from '../../middleware/validate.js';
-import { evaluateFreeCreditEligibility } from '../../services/device-eligibility.js';
+import { evaluateFreeCreditEligibility, recordFreeCreditDecision } from '../../services/device-eligibility.js';
 import { getSetting } from '../../services/settings.js';
 import { forbidden } from '../../utils/errors.js';
 import { offsetOf, pageMeta, paginationQuery } from '../../utils/pagination.js';
@@ -69,9 +69,18 @@ walletRouter.post('/claim-free', async (req, res) => {
     const wallet = await getWalletForPrincipal(req.auth, client);
     const installation = await guestInstallation(client, req.auth, true);
     const eligibility = await evaluateFreeCreditEligibility(client, installation);
-    if (!eligibility.eligible) return { granted: false, reason: eligibility.reason, walletId: wallet.id };
+    if (!eligibility.eligible) {
+      await recordFreeCreditDecision(client, installation.id, { granted: false, reason: eligibility.reason });
+      return { granted: false, reason: eligibility.reason, walletId: wallet.id };
+    }
+    if (amount <= 0) {
+      await recordFreeCreditDecision(client, installation.id, { granted: false, reason: 'CREDIT_AMOUNT_DISABLED' });
+      return { granted: false, reason: 'CREDIT_AMOUNT_DISABLED', walletId: wallet.id };
+    }
     const { rows } = await client.query('SELECT fn_grant_free_credits($1, $2, $3) AS granted', [installation.id, wallet.id, amount]);
-    return { granted: rows[0].granted, reason: rows[0].granted ? null : 'ALREADY_CLAIMED', walletId: wallet.id };
+    const granted = rows[0].granted;
+    await recordFreeCreditDecision(client, installation.id, { granted, reason: granted ? 'GRANTED' : 'ALREADY_CLAIMED' });
+    return { granted, reason: granted ? null : 'ALREADY_CLAIMED', walletId: wallet.id };
   });
 
   const { rows } = await query('SELECT * FROM wallets WHERE id = $1', [result.walletId]);

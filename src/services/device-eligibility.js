@@ -1,5 +1,17 @@
 import { getSetting } from './settings.js';
 
+export async function recordFreeCreditDecision(client, installationId, { granted, reason }) {
+  await client.query(
+    `UPDATE device_installations
+        SET free_credit_status = $2,
+            free_credit_reason = $3,
+            free_credit_checked_at = now(),
+            free_credit_attempts = free_credit_attempts + 1
+      WHERE id = $1`,
+    [installationId, granted || reason === 'ALREADY_CLAIMED' ? 'GRANTED' : 'DENIED', reason || (granted ? 'GRANTED' : 'UNKNOWN')],
+  );
+}
+
 // Decides whether an installation may receive the one-time free credits.
 // This is deliberately a separate service: Play Integrity verdicts and Device Recall can be
 // added here later without touching the wallet or auth code.
