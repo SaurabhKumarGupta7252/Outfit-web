@@ -1199,7 +1199,9 @@ adminRouter.get('/devices', validate({
       LEFT JOIN guest_sessions gs ON gs.installation_id = di.id
       LEFT JOIN wallets wg ON wg.guest_session_id = gs.id
       LEFT JOIN users lu ON lu.id = gs.linked_user_id
-     ORDER BY dg.last_seen DESC, di.first_seen_at DESC, gs.created_at DESC
+     -- Keep device cards ordered by recent activity, but number installations
+     -- chronologically (Install 1 is the oldest, newest install comes last).
+     ORDER BY dg.last_seen DESC, di.first_seen_at ASC, di.id ASC, gs.created_at ASC
   `, [...params, page.limit, offsetOf(page)]);
 
   const countParams = search ? [params[0]] : [];
