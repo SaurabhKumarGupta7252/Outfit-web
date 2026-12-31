@@ -3,7 +3,7 @@ import { query, withTransaction } from '../../db/index.js';
 import { config } from '../../config/env.js';
 import { createAccessToken } from '../../security/access-token.js';
 import { hashPassword, verifyPassword } from '../../security/password.js';
-import { evaluateFreeCreditEligibility } from '../../services/device-eligibility.js';
+import { evaluateFreeCreditEligibility, recordFreeCreditDecision } from '../../services/device-eligibility.js';
 import { verifyGoogleIdToken } from '../../services/google-identity.js';
 import { sendPasswordResetEmail } from '../../services/mailer.js';
 import { getSetting } from '../../services/settings.js';
@@ -84,9 +84,12 @@ export async function signInGuest(input, ip) {
       if (eligibility.eligible && amount > 0) {
         const { rows } = await client.query('SELECT fn_grant_free_credits($1, $2, $3) AS granted', [installation.id, wallet.id, amount]);
         freeCreditsGranted = rows[0].granted;
-        freeCreditsReason = null;
+        freeCreditsReason = freeCreditsGranted ? 'GRANTED' : 'ALREADY_CLAIMED';
+      } else if (eligibility.eligible) {
+        freeCreditsReason = 'CREDIT_AMOUNT_DISABLED';
       }
     }
+    await recordFreeCreditDecision(client, installation.id, { granted: freeCreditsGranted, reason: freeCreditsReason });
 
     const { rows: [freshWallet] } = await client.query('SELECT * FROM wallets WHERE id = $1', [wallet.id]);
     return {

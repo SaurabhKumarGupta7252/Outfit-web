@@ -507,6 +507,26 @@ export async function syncVoidedPurchases() {
   return { checked: voided.length, revoked };
 }
 
+/** Rechecks currently unresolved purchases against Google Play on demand. */
+export async function recheckOutstandingPurchases(limit = 100) {
+  const { rows } = await query(
+    `SELECT id FROM purchases WHERE status IN ('pending', 'failed') ORDER BY updated_at ASC LIMIT $1`,
+    [limit],
+  );
+  const results = { checked: 0, credited: 0, pending: 0, failed: 0 };
+  for (const row of rows) {
+    try {
+      const purchase = await adminRecheck(row.id);
+      results.checked += 1;
+      results[purchase.status] = (results[purchase.status] || 0) + 1;
+    } catch (error) {
+      results.checked += 1;
+      results.failed += 1;
+    }
+  }
+  return results;
+}
+
 /** Background refund sync every 6 hours when Google Play is configured. */
 export function startVoidedSync() {
   if (!play.isPlayConfigured()) return null;

@@ -148,6 +148,13 @@
       "when": 1797300000005,
       "tag": "0020_provider_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797300000006,
+      "tag": "0021_free_credit_decision_audit",
+      "breakpoints": true
     }
   ]
 }

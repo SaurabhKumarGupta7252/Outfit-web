@@ -13,7 +13,7 @@ import { ok } from '../../utils/respond.js';
 import { presentCategory } from '../categories/categories.routes.js';
 import { garmentTypes } from '../templates/templates.routes.js';
 import { presentTemplate } from '../templates/templates.service.js';
-import { presentWallet, ensureUserWallet } from '../wallet/wallet.service.js';
+import { presentWallet, presentTransaction, ensureUserWallet } from '../wallet/wallet.service.js';
 import { parseBulkUpload } from './admin.upload.js';
 import { adminBannersRouter } from '../banners/banners.routes.js';
 import * as purchases from '../purchases/purchases.service.js';
@@ -128,6 +128,9 @@ adminRouter.get('/purchases', validate({ query: purchases.adminPurchaseQuery }),
 });
 adminRouter.post('/purchases/sync-refunds', async (_req, res) => {
   ok(res, await purchases.syncVoidedPurchases());
+});
+adminRouter.post('/purchases/recheck-outstanding', async (_req, res) => {
+  ok(res, await purchases.recheckOutstandingPurchases());
 });
 adminRouter.post('/purchases/:id/recheck', validate({ params: uuidParams }), async (req, res) => {
   ok(res, { purchase: await purchases.adminRecheck(req.valid.params.id) });
@@ -1009,6 +1012,33 @@ adminRouter.get('/users/:id', validate({ params: z.object({ id: z.coerce.number(
   );
   if (!row) throw notFound('User not found.');
   ok(res, { user: presentAdminUser(row) });
+});
+
+adminRouter.get('/users/:id/credit-transactions', validate({
+  params: z.object({ id: z.coerce.number().int().positive() }),
+  query: paginationQuery,
+}), async (req, res) => {
+  const { id } = req.valid.params;
+  const page = req.valid.query;
+  const walletFilter = `w.user_id = $1 OR (u.kind = 'guest' AND w.guest_session_id = u.guest_session_id)`;
+  const [list, count] = await Promise.all([
+    query(
+      `SELECT ct.* FROM credit_transactions ct
+         JOIN wallets w ON w.id = ct.wallet_id
+         JOIN users u ON u.id = $1
+        WHERE ${walletFilter}
+        ORDER BY ct.created_at DESC, ct.id DESC LIMIT $2 OFFSET $3`,
+      [id, page.limit, offsetOf(page)],
+    ),
+    query(
+      `SELECT count(*)::int AS total FROM credit_transactions ct
+         JOIN wallets w ON w.id = ct.wallet_id
+         JOIN users u ON u.id = $1
+        WHERE ${walletFilter}`,
+      [id],
+    ),
+  ]);
+  ok(res, { transactions: list.rows.map(presentTransaction) }, { meta: pageMeta(page, count.rows[0].total) });
 });
 
 adminRouter.post('/users', validate({

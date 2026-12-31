@@ -3272,6 +3272,7 @@
                   <td>
                     <div class="actions">
                       <button class="btn btn-secondary btn-xs" onclick="openAdjustCreditsModal(${Number(u.id)}, ${js(accountRef)}, ${Number(u.totalCredits) || 0})">${ic('coins')}<span class="lbl">Credits</span></button>
+                      <button class="btn btn-ghost btn-xs" title="Credit history" onclick="openUserCreditHistory(${Number(u.id)}, ${js(accountRef)})">${ic('receipt')}<span class="lbl">Ledger</span></button>
                       <button class="btn btn-ghost btn-xs" title="Generation history" onclick="openUserHistoryModal(${Number(u.id)}, ${js(accountRef)})">${ic('history')}<span class="lbl">History</span></button>
                       <button class="btn btn-ghost btn-icon" style="--h:28px" title="Edit user" aria-label="Edit ${esc(u.email || u.id)}" onclick="openEditUserModal(${Number(u.id)}, this)">${ic('edit')}</button>
                     </div>
@@ -3498,6 +3499,26 @@
         errEl.textContent = err.message;
       }
     });
+  }
+
+  let _creditHistoryUserId = null;
+  let _creditHistoryPage = 1;
+  function openUserCreditHistory(userId, label) {
+    _creditHistoryUserId = userId;
+    _creditHistoryPage = 1;
+    openModal(`${modalHead('Credit history', esc(label), 'receipt')}<div class="modal-body" id="creditHistoryBody" style="min-height:260px"></div><div class="modal-actions"><button class="btn btn-secondary" onclick="closeTopModal()">Close</button></div>`, { size: 'lg' });
+    loadUserCreditHistory();
+  }
+  async function loadUserCreditHistory() {
+    const body = $('creditHistoryBody');
+    if (!body) return;
+    body.innerHTML = skeletonLines(5);
+    try {
+      const res = await api(`/admin/users/${_creditHistoryUserId}/credit-transactions?page=${_creditHistoryPage}&limit=25`);
+      const rows = res.data.transactions || [];
+      if (!rows.length) { body.innerHTML = emptyState('receipt', 'No credit history', 'No wallet transactions have been recorded for this user.'); return; }
+      body.innerHTML = `<div class="table-wrap"><table class="table"><thead><tr><th>When</th><th>Type</th><th>Source</th><th class="right">Amount</th><th class="right">Balance after</th><th>Reason</th></tr></thead><tbody>${rows.map((x) => `<tr><td class="muted">${fmtDate(x.createdAt)} · ${fmtTime(x.createdAt)}</td><td><span class="pill ${x.type === 'CREDIT' ? 'pill-green' : 'pill-red'}">${esc(x.type)}</span></td><td>${esc(x.source || '—')}</td><td class="right">${x.type === 'DEBIT' ? '−' : '+'}${fmt(x.amount)}</td><td class="right">${fmt(x.balanceAfter)}</td><td>${esc(x.description || '—')}</td></tr>`).join('')}</tbody></table></div>`;
+    } catch (err) { body.innerHTML = errorBox(err.message); }
   }
 
   // ─── User Generation History ─────────────────────────────────────────────────
@@ -4440,7 +4461,7 @@
       ${pageHead({
         eyebrow: 'Store', title: 'Purchases',
         sub: 'Every Google Play purchase the app reported. Credits are added once Google confirms payment. Refunds from Google are reversed automatically every 6 hours.',
-        actions: `<button class="btn btn-secondary" onclick="syncRefunds(this)">${ic('refresh')}Sync refunds now</button>`,
+        actions: `<button class="btn btn-secondary" onclick="refreshOutstanding(this)">${ic('refresh')}Refresh pending statuses</button><button class="btn btn-secondary" onclick="syncRefunds(this)">${ic('refresh')}Sync refunds now</button>`,
       })}
       <div class="sum-row" id="purchSum">${'<div class="skel" style="height:72px;border-radius:14px"></div>'.repeat(4)}</div>
       <div class="toolbar">
@@ -4551,6 +4572,16 @@
         const res = await api('/admin/purchases/sync-refunds', { method: 'POST' });
         toast(res.data.revoked ? `${plural(res.data.revoked, 'refunded purchase')} reversed` : `No new refunds (${plural(res.data.checked, 'voided purchase')} checked)`);
         if (res.data.revoked) loadPurchases(purchPage);
+      } catch (err) { toast(err.message, 'error'); }
+    });
+  }
+
+  async function refreshOutstanding(btn) {
+    await busy(btn, async () => {
+      try {
+        const res = await api('/admin/purchases/recheck-outstanding', { method: 'POST' });
+        toast(`Checked ${fmt(res.data.checked)} purchases: ${fmt(res.data.credited || 0)} credited, ${fmt(res.data.pending || 0)} still pending`);
+        loadPurchases(purchPage);
       } catch (err) { toast(err.message, 'error'); }
     });
   }
