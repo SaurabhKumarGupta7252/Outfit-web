@@ -676,7 +676,14 @@ adminRouter.get('/free-credit-audience', validate({ query: freeCreditAudienceQue
        OR gl.linked_user_id = u.id
        OR (u.kind = 'guest' AND gx.guest_session_id = u.guest_session_id)
   )`;
-  const where = ['u.deleted_at IS NULL', '(w.user_id IS NOT NULL OR gs.status = \'active\')'];
+  const where = [
+    'u.deleted_at IS NULL',
+    '(w.user_id IS NOT NULL OR gs.status = \'active\')',
+    `NOT (u.kind = 'guest' AND EXISTS (
+      SELECT 1 FROM guest_sessions hidden_gs
+      WHERE hidden_gs.id = u.guest_session_id AND hidden_gs.status = 'linked'
+    ))`,
+  ];
   if (from) { params.push(from); where.push(`${joinedAt} >= $${params.length}::date`); }
   if (to) { params.push(to); where.push(`${joinedAt} < ($${params.length}::date + interval '1 day')`); }
   if (scope === 'opened_unclaimed') where.push('di.free_credit_claimed = false AND di.id IS NOT NULL');
@@ -967,7 +974,12 @@ function presentAdminUser(row) {
 adminRouter.get('/users', validate({ query: userListQuery }), async (req, res) => {
   const { search, kind, activity, from, to, ...page } = req.valid.query;
   const params = [];
-  const conditions = [];
+  // A linked guest shadow is only a historical identity. The registered account
+  // owns its wallet and generations, so showing both creates a misleading 0-credit duplicate.
+  const conditions = [`NOT (u.kind = 'guest' AND EXISTS (
+    SELECT 1 FROM guest_sessions hidden_gs
+    WHERE hidden_gs.id = u.guest_session_id AND hidden_gs.status = 'linked'
+  ))`];
   if (kind !== 'all') {
     params.push(kind);
     conditions.push(`u.kind = $${params.length}`);
