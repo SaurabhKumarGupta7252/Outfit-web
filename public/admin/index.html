@@ -1372,7 +1372,9 @@
 
   // ─── Categories nav ─────────────────────────────────────────────────────────
   let categoryTreeCache = [];
-  const openGroups = new Set(JSON.parse(localStorage.getItem('admin_open_groups') || '[]'));
+  // Start every admin session with the catalogue collapsed. Once opened, a group
+  // stays open for the current session while navigating or refreshing its data.
+  const openGroups = new Set();
   let activeTreeId = null;
 
   async function loadCategories() {
