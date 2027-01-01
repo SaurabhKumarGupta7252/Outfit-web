@@ -668,29 +668,30 @@ const freeCreditAudienceQuery = z.object({
 adminRouter.get('/free-credit-audience', validate({ query: freeCreditAudienceQuery }), async (req, res) => {
   const { from, to, scope, kind, activity } = req.valid.query;
   const params = [];
+  const joinedAt = `COALESCE((SELECT MIN(gl.created_at) FROM guest_sessions gl WHERE gl.linked_user_id = u.id), u.created_at)`;
+  const hasCreation = `EXISTS (
+    SELECT 1 FROM generations gx
+    LEFT JOIN guest_sessions gl ON gl.id = gx.guest_session_id
+    WHERE gx.user_id = u.id
+       OR gl.linked_user_id = u.id
+       OR (u.kind = 'guest' AND gx.guest_session_id = u.guest_session_id)
+  )`;
   const where = ['u.deleted_at IS NULL', '(w.user_id IS NOT NULL OR gs.status = \'active\')'];
-  if (from) { params.push(from); where.push(`u.created_at >= $${params.length}::date`); }
-  if (to) { params.push(to); where.push(`u.created_at < ($${params.length}::date + interval '1 day')`); }
+  if (from) { params.push(from); where.push(`${joinedAt} >= $${params.length}::date`); }
+  if (to) { params.push(to); where.push(`${joinedAt} < ($${params.length}::date + interval '1 day')`); }
   if (scope === 'opened_unclaimed') where.push('di.free_credit_claimed = false AND di.id IS NOT NULL');
   if (scope === 'never_opened') where.push('di.id IS NOT NULL AND di.free_credit_claimed = false AND w.id IS NULL');
-  if (scope === 'never_created') where.push(`NOT EXISTS (
-    SELECT 1 FROM generations gx
-    WHERE gx.user_id = u.id OR (u.kind = 'guest' AND gx.guest_session_id = u.guest_session_id)
-  )`);
+  if (scope === 'never_created') where.push(`NOT ${hasCreation}`);
   if (kind !== 'all') { params.push(kind); where.push(`u.kind = $${params.length}`); }
-  const activityExists = `EXISTS (
-    SELECT 1 FROM generations gx
-    WHERE gx.user_id = u.id OR (u.kind = 'guest' AND gx.guest_session_id = u.guest_session_id)
-  )`;
-  if (activity === 'created') where.push(activityExists);
-  if (activity === 'none') where.push(`NOT ${activityExists}`);
+  if (activity === 'created') where.push(hasCreation);
+  if (activity === 'none') where.push(`NOT ${hasCreation}`);
   const { rows } = await query(`
-    SELECT u.id, u.kind, u.email, u.display_name, u.created_at,
+    SELECT u.id, u.kind, u.email, u.display_name, ${joinedAt} AS joined_at,
            COALESCE(w.free_balance, 0) AS free_balance,
            COALESCE(w.purchased_balance, 0) AS purchased_balance,
            (w.free_balance + w.purchased_balance) AS total_credits,
            di.free_credit_claimed,
-           EXISTS (SELECT 1 FROM generations gx WHERE gx.user_id = u.id) AS has_created
+           ${hasCreation} AS has_created
       FROM users u
       LEFT JOIN guest_sessions gs ON gs.id = u.guest_session_id
       LEFT JOIN device_installations di ON di.id = gs.installation_id
@@ -700,11 +701,11 @@ adminRouter.get('/free-credit-audience', validate({ query: freeCreditAudienceQue
         ORDER BY w.user_id NULLS LAST LIMIT 1
       ) w ON true
      WHERE ${where.join(' AND ')}
-     ORDER BY u.created_at DESC, u.id DESC
+     ORDER BY ${joinedAt} DESC, u.id DESC
     LIMIT 5000`, params);
   ok(res, { matchedCount: rows.length, users: rows.map((row) => ({
     id: row.id, kind: row.kind, email: row.email, displayName: row.display_name,
-    createdAt: row.created_at, freeBalance: Number(row.free_balance),
+    createdAt: row.joined_at, freeBalance: Number(row.free_balance),
     purchasedBalance: Number(row.purchased_balance), totalCredits: Number(row.total_credits || 0),
     freeCreditClaimed: row.free_credit_claimed, hasCreated: row.has_created,
   })) });
@@ -956,7 +957,7 @@ function presentAdminUser(row) {
     emailVerified: row.email_verified,
     googleLinked: Boolean(row.google_sub),
     hasPassword: Boolean(row.password),
-    createdAt: row.created_at,
+    createdAt: row.joined_at ?? row.created_at,
     freeBalance: row.free_balance ?? 0,
     purchasedBalance: row.purchased_balance ?? 0,
     totalCredits: (row.free_balance ?? 0) + (row.purchased_balance ?? 0),
@@ -975,21 +976,29 @@ adminRouter.get('/users', validate({ query: userListQuery }), async (req, res) =
     params.push(`%${search}%`);
     conditions.push(`(u.email ILIKE $${params.length} OR u.display_name ILIKE $${params.length} OR u.id::text = $${params.length})`);
   }
-  if (from) { params.push(from); conditions.push(`u.created_at >= $${params.length}::date`); }
-  if (to) { params.push(to); conditions.push(`u.created_at < ($${params.length}::date + interval '1 day')`); }
-  if (activity === 'created') conditions.push('EXISTS (SELECT 1 FROM generations gx WHERE gx.user_id = u.id)');
-  if (activity === 'none') conditions.push('NOT EXISTS (SELECT 1 FROM generations gx WHERE gx.user_id = u.id)');
+  const joinedAt = `COALESCE((SELECT MIN(gl.created_at) FROM guest_sessions gl WHERE gl.linked_user_id = u.id), u.created_at)`;
+  const hasCreation = `EXISTS (
+    SELECT 1 FROM generations gx
+    LEFT JOIN guest_sessions gl ON gl.id = gx.guest_session_id
+    WHERE gx.user_id = u.id
+       OR gl.linked_user_id = u.id
+       OR (u.kind = 'guest' AND gx.guest_session_id = u.guest_session_id)
+  )`;
+  if (from) { params.push(from); conditions.push(`${joinedAt} >= $${params.length}::date`); }
+  if (to) { params.push(to); conditions.push(`${joinedAt} < ($${params.length}::date + interval '1 day')`); }
+  if (activity === 'created') conditions.push(hasCreation);
+  if (activity === 'none') conditions.push(`NOT ${hasCreation}`);
   const filter = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
   const [list, count] = await Promise.all([
     query(
-      `SELECT u.*, w.free_balance, w.purchased_balance
+      `SELECT u.*, ${joinedAt} AS joined_at, w.free_balance, w.purchased_balance
          FROM users u
          LEFT JOIN LATERAL (
            SELECT w.* FROM wallets w
             WHERE w.user_id = u.id OR (u.kind = 'guest' AND w.guest_session_id = u.guest_session_id)
             ORDER BY w.user_id NULLS LAST LIMIT 1
          ) w ON true
-        ${filter} ORDER BY u.created_at DESC
+        ${filter} ORDER BY ${joinedAt} DESC, u.id DESC
         LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
       [...params, page.limit, offsetOf(page)],
     ),
