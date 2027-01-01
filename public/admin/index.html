@@ -1290,11 +1290,13 @@
     `);
 
     try {
-      const [cats, tmpls, gens, users] = await Promise.all([
+      const [cats, tmpls, gens, users, registeredUsers, guestUsers] = await Promise.all([
         api('/admin/category-tree'),
         api('/admin/templates?limit=1'),
         api('/admin/generations?limit=8'),
         api('/admin/users?limit=1').catch(() => null),
+        api('/admin/users?kind=user&limit=1').catch(() => null),
+        api('/admin/users?kind=guest&limit=1').catch(() => null),
       ]);
       refreshReportBadge().then((c) => {
         if (!c || !$('repTile')) return;
@@ -1314,6 +1316,8 @@
       const templateTotal = tmpls.meta?.total ?? tmpls.data.templates.length;
       const genTotal = gens.meta?.total ?? gens.data.generations.length;
       const userTotal = users?.meta?.total;
+      const registeredTotal = registeredUsers?.meta?.total ?? 0;
+      const guestTotal = guestUsers?.meta?.total ?? 0;
 
       $('stats').innerHTML = `
         <div class="card stat stat-hero">
@@ -1329,7 +1333,7 @@
         <div class="card stat">
           <div class="top"><span class="eyebrow">Users</span><span class="well">${ic('users')}</span></div>
           <div class="value">${userTotal == null ? '—' : fmt(userTotal)}</div>
-          <div class="foot">Registered accounts</div>
+          <div class="foot">${fmt(registeredTotal)} registered · ${fmt(guestTotal)} guests</div>
         </div>
         <div class="card stat">
           <div class="top"><span class="eyebrow">Generations</span><span class="well gold">${ic('sparkle')}</span></div>
